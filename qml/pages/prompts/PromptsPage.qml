@@ -1,0 +1,580 @@
+import QtQuick
+pragma ComponentBehavior: Bound
+import QtQuick.Layouts
+import "../../lib/api.js" as Api
+import "../../components" as Components
+import "./mock.js" as Mock
+import "./promptApps.js" as PromptApps
+import "../../theme" as Theme
+import PrismQML as Fluent
+
+// 提示词管理页（Phase 3B）。对照上游 src/components/prompts/（PromptLibrary +
+// PromptListItem + PromptFormPanel/PromptPageFrame）的最小可运行子集。
+//
+// 数据契约（逐字核对上游 src/lib/api/prompts.ts promptsApi）：
+//   get_prompts    { app }               → Record<string, Prompt>（对象 map，键=id）
+//   upsert_prompt  { app, id, prompt }   → void
+//   delete_prompt  { app, id }           → void
+//   enable_prompt  { app, id }           → void（切换启用态）
+//   get_prompt_file_location { app }     → { path, displayPath }（camelCase，
+//                                          backend commands/prompt.rs:73-78）
+//   open_prompt_folder  { app }          → bool（目录不存在会先建，prompt.rs:91-99）
+//   copy_text_to_clipboard { text }      → void（host/mod.rs:1099）
+// Prompt：{ id, name, content, description?, enabled, createdAt?, updatedAt? }
+// （src/lib/api/prompts.ts Prompt interface 原文）。
+Item {
+    id: page
+
+    property string currentApp: "claude"
+    property var prompts: []          // Prompt 数组（按名称排序）
+    property string selectedId: ""    // 当前选中查看的提示词 id
+    property string loadError: ""
+    property bool loading: false
+    // ---- V1.3 P 批：搜索（P3）＋应用清单（P4）＋目标文件位置（P2）----
+    property string searchQuery: ""           // 原始输入；过滤前 trim+toLowerCase
+    readonly property var appItems: PromptApps.promptApps   // 17 个支持 prompts 的应用
+    property var fileLocation: null           // { path, displayPath } | null
+    property var fileContent: null            // 当前应用提示词文件的原文 | null（P1 三态判定输入）
+    property bool _importing: false           // 导入在途写锁（对齐上游 beginWrite）
+    property bool _fileContentLoaded: false   // 文件原文是否已取过一轮（首屏不闪「不存在」）
+    readonly property var _notify: Components.Toast {}
+
+    // 挂载即拉取（v1310 route-smoke 实测 prompts 槽 delta=0 的根因）：上游
+    // PromptPanel.tsx:146-148 `useEffect(() => { if (open) void runExternalReload(); },
+    // [appId, open, …])` 且 open 缺省 true（:38）⇒ 面板一挂载就重载列表。本端原先
+    // 只有 onCurrentAppChanged: refresh()，而 currentApp 恒为默认 "claude" 从不变化
+    // ⇒ 挂载后一次都不拉。此处补上等价的首次加载。
+    Component.onCompleted: {
+        Mock.ensureRegistered(Api)
+        refresh()
+    }
+
+    onCurrentAppChanged: refresh()
+
+    function _sorted(list) {
+        var arr = [];
+        for (var id in list) arr.push(list[id]);
+        arr.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+        return arr;
+    }
+
+    function refresh() {
+        loading = true;
+        loadError = "";
+        var app = currentApp;
+        Api.invoke("get_prompts", { app: app }).then(function (map) {
+            if (page.currentApp !== app) return; // 切 tab 丢弃过期结果
+            page.prompts = page._sorted(map || {});
+            // 选中项失效时清掉
+            var still = page.prompts.some(function (p) { return p.id === page.selectedId; });
+            if (!still) page.selectedId = "";
+            page.loading = false;
+        }).catch(function (e) {
+            if (page.currentApp !== app) return; // 同上：过期请求的错误也不落屏
+            page.loading = false;
+            page.loadError = e && e.message ? e.message : String(e);
+        });
+        loadFileLocation();
+        loadFileContent();   // P1：三态判定要读文件原文（与位置同批取，失败各自降级）
+    }
+
+    // ==================== V1.3 P3：搜索 ====================
+    // 过滤谓词照抄上游 filterPromptEntries（PromptLibrary.tsx:31-42）：
+    // recordId / id / name / description / content 任一 toLocaleLowerCase 后 includes
+    // 命中即保留；query 先 trim + toLocaleLowerCase，空则原样返回全部。
+    function _filtered() {
+        var normalized = String(page.searchQuery).trim().toLowerCase();
+        if (!normalized) return page.prompts;
+        var out = [];
+        for (var i = 0; i < page.prompts.length; ++i) {
+            var p = page.prompts[i];
+            var fields = [String(p.id), String(p.id || ""), String(p.name || ""),
+                          String(p.description || ""), String(p.content || "")];
+            for (var j = 0; j < fields.length; ++j) {
+                if (fields[j].toLowerCase().indexOf(normalized) >= 0) { out.push(p); break; }
+            }
+        }
+        return out;
+    }
+
+    readonly property var visiblePrompts: _filtered()
+
+    // ==================== V1.3 P2：目标文件位置 ====================
+    // 失败不打挂整页（与 MCP 不可读条目同款降级）：置 null，菜单项各自再判。
+    function loadFileLocation() {
+        var app = currentApp;
+        Api.invoke("get_prompt_file_location", { app: app }).then(function (loc) {
+            if (page.currentApp !== app) return;
+            page.fileLocation = (loc && typeof loc === "object") ? loc : null;
+        }).catch(function () {
+            if (page.currentApp !== app) return;
+            page.fileLocation = null;
+        });
+    }
+
+    function openFolder() {
+        var app = currentApp;
+        Api.invoke("open_prompt_folder", { app: app })
+            .catch(function (e) {
+                page._notify.show(Theme.I18n.tr("prompts.openFolderFailed", "没能打开文件夹"),
+                                  String((e && e.message) || e), "error");
+            });
+    }
+
+    // 复制的是**完整路径** path（不是 displayPath 的 ~ 缩写形）——上游 usePromptPageCommon.ts:43
+    // 明确传 location.data?.path；提示文案用 copiedPath{path}。失败只 error toast
+    // （promptUtils.copyText :117-124 catch 后返回 false，页面给 copyFailed）。
+    function copyFilePath() {
+        if (!page.fileLocation || !page.fileLocation.path) return;
+        var text = String(page.fileLocation.path);
+        Api.invoke("copy_text_to_clipboard", { text: text })
+            .then(function () {
+                page._notify.show(Theme.I18n.fmt("prompts.copiedPath", { path: text }), "", "success");
+            })
+            .catch(function (e) {
+                page._notify.show(Theme.I18n.tr("prompts.copyFailed", "没能复制到剪贴板"),
+                                  String((e && e.message) || e), "error");
+            });
+    }
+
+    // ==================== V1.3 P1：导入现有内容 ====================
+    // 上游 PromptPanel.handleImport :357-378——读的是应用自己的提示词文件（后端直接
+    // read_to_string 既定路径，不经文件选择器），成功后 toast ＋ reload。返回值是
+    // **新条目的 id**（backend services/prompt.rs:256 `Ok(id)`），不是内容字符串。
+    // 三态判定文案见 _importReason（照上游 :456-470）。
+    function loadFileContent() {
+        var app = currentApp;
+        page._fileContentLoaded = false;      // 切应用后重新判定，不用旧应用的状态
+        Api.invoke("get_current_prompt_file_content", { app: app }).then(function (text) {
+            if (page.currentApp !== app) return;   // 过期请求丢弃（同 refresh 的代际判断）
+            page.fileContent = (typeof text === "string") ? text : null;
+            page._fileContentLoaded = true;
+        }).catch(function () {
+            if (page.currentApp !== app) return;
+            page.fileContent = null;               // 读不到按「不存在」处理（上游 fileText===null 分支）
+            page._fileContentLoaded = true;
+        });
+    }
+
+    // 三态判定，照抄上游 PromptPanel.tsx:456-470：
+    // fileText === null → missing；trim 后为空 → empty；与库里某条 content.trim() 全等
+    // → duplicate（带那条的名字）。全不命中返回 ""。
+    function _importReason() {
+        var fileName = PromptApps.promptFileName(currentApp);
+        var text = page.fileContent;
+        if (text === null || text === undefined)
+            return Theme.I18n.fmt("prompts.importReason.missing", { file: fileName });
+        if (String(text).trim() === "")
+            return Theme.I18n.fmt("prompts.importReason.empty", { file: fileName });
+        var trimmed = String(text).trim();
+        for (var i = 0; i < page.prompts.length; ++i) {
+            var p = page.prompts[i];
+            if (String(p.content || "").trim() === trimmed)
+                return Theme.I18n.fmt("prompts.importReason.duplicate", { name: p.name || p.id });
+        }
+        return "";
+    }
+
+    // 绑定入口包装：文件原文还在加载时（fileContent===null 且尚未取过）不显示任何原因，
+    // 避免首屏闪一下「不存在」。_fileContentLoaded 由 loadFileContent 的两条出口置位。
+    function _importReasonText() {
+        if (!page._fileContentLoaded) return "";
+        return page._importReason();
+    }
+
+    // 导入按钮的启用条件：三态里有两态（不存在／空）本来就不该点，duplicate 上游允许点
+    // （只在文案里提示重复）。所以只有 missing/empty 才禁用。
+    readonly property bool _importBlocked: {
+        var t = page.fileContent;
+        return t === null || t === undefined || String(t).trim() === "";
+    }
+
+    function importCurrent() {
+        if (_importing) return;
+        var app = currentApp;
+        _importing = true;
+        Api.invoke("import_prompt_from_file", { app: app }).then(function (id) {
+            _importing = false;
+            if (page.currentApp !== app) return;
+            refresh();     // 上游 usePromptActions.ts:293-295 reload；loadFileLocation 随 refresh 一并重取
+            var path = page.fileLocation ? page.fileLocation.displayPath : "";
+            _notify.show(Theme.I18n.fmt("prompts.toast.imported", { path: path }), "", "success");
+        }).catch(function (e) {
+            _importing = false;
+            if (page.currentApp !== app) return;
+            _notify.show(Theme.I18n.tr("prompts.importFailed", "导入失败"),
+                         String((e && e.message) || e), "error");
+        });
+    }
+
+    function _selected() {
+        for (var i = 0; i < page.prompts.length; ++i)
+            if (page.prompts[i].id === page.selectedId) return page.prompts[i];
+        return null;
+    }
+
+    // ==================== UI ====================
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: Fluent.Enums.spacing.xl
+
+        // ---- 工具行：应用选择 ＋ 刷新 ＋ 更多 ＋ 新增 ----
+        // P4 形态裁决：上游 17 个应用**不是平铺 tab，而是下拉选择器**
+        // （PromptPageFrame.tsx:221-300 PromptAppPicker＝Popover＋Button 触发器，
+        // 弹层内逐条列出并显示每个应用的条数）。所以这里改用 ComboBox 跟随上游，
+        // 而不是把 SegmentedControl 撑到 17 格再换行——后者在宽窗口下与现状差得更远
+        // （17 个文字按钮即使折成两行也和上游的「一个按钮＋弹层」长得完全不一样），
+        // 且省掉了 MCP 工具行那类裁切问题。切换语义不变：onActivated → currentApp
+        // → onCurrentAppChanged → refresh()（丢弃过期请求的逻辑原样保留）。
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Fluent.Enums.spacing.xl
+
+            Fluent.ComboBox {
+                id: appPicker
+                // model 形态照仓内既有先例（ProviderFormDialog.qml:289-293 直接给字符串
+                // 数组），不假设 {text} 对象形状——PrismQML ComboBox 对对象 model 的取值
+                // 约定未在本仓验证过，能用最简的就用最简。
+                model: PromptApps.promptApps.map(function (item) { return item.text; })
+                Layout.preferredWidth: 220
+                currentIndex: Math.max(0, PromptApps.indexOfApp(page.currentApp))
+                onActivated: function (index) {
+                    var item = page.appItems[index];
+                    if (!item) return;
+                    page.currentApp = item.key;
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Fluent.Button {
+                text: "刷新"
+                onClicked: page.refresh()
+            }
+
+            // 「更多」两项（P2）：打开所在文件夹 / 复制文件路径
+            // （上游 usePromptPageCommon.ts:26-52 moreItems；本端无下拉菜单组件，
+            // 按本页既有惯例平铺为按钮——与 MCP 页 resync 按钮同一处理）
+            Fluent.Button {
+                text: Theme.I18n.tr("prompts.openFolder", "打开所在文件夹")
+                enabled: !!page.fileLocation
+                onClicked: page.openFolder()
+            }
+            Fluent.Button {
+                text: Theme.I18n.tr("prompts.copyFilePath", "复制文件路径")
+                enabled: !!(page.fileLocation && page.fileLocation.path)
+                onClicked: page.copyFilePath()
+            }
+
+            // 「导入当前的 <文件名>」（P1）。上游把它做成「更多」菜单项并在旁边显示
+            // 三态原因文案（PromptPanel.tsx:496-503 moreItems＋:463-470 importReason）；
+            // 本端无下拉菜单 → 平铺为按钮，原因文案作为按钮右侧的说明文字。
+            // 上游对 missing/empty 两态不禁用按钮（点了后端会报错），本端改为禁用——
+            // 因为这两态**本地已知**（文件原文已读到），让用户点一下再吃一个错误没有意义。
+            RowLayout {
+                spacing: Theme.Constants.spacing.s
+
+                Components.AppButton {
+                    text: Theme.I18n.fmt("prompts.importCurrent",
+                        { file: PromptApps.promptFileName(page.currentApp) })
+                    enabled: !page._importBlocked && !page._importing
+                    onClicked: page.importCurrent()
+                }
+                Fluent.Label {
+                    visible: page._importReasonText() !== ""
+                    Layout.maximumWidth: 320
+                    elide: Text.ElideRight
+                    type: Fluent.Enums.label.type_caption
+                    color: Fluent.Enums.textColor.secondary
+                    text: page._importReasonText()
+                }
+            }
+
+            Components.AppButton {
+                primary: true
+                text: Theme.I18n.tr("prompts.add", "添加提示词")
+                icon: Fluent.Enums.iconPath + "Add.svg"
+                onClicked: formDialog.openFor(null, page.currentApp)
+            }
+        }
+
+        // ---- V1.3 P3：搜索行 ----
+        // 上游 search 属性由页面传入，列表为空时整块不渲染
+        // （PromptPanel.tsx:517 `listEmpty ? null : {...}`）；命中数是 sr-only 的
+        // role="status"（PromptPageFrame.tsx:210-215，屏幕阅读器用）——本端改为可见
+        // 文本，与 MCP 页 G2 的做法一致（那边也是把计数显性化）。
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !page.loading && page.loadError === "" && page.prompts.length > 0
+            spacing: Fluent.Enums.spacing.m
+
+            Fluent.LineEdit {
+                id: searchField
+                Layout.preferredWidth: 300
+                inputType: Fluent.Enums.input.type_search
+                placeholderText: Theme.I18n.tr("prompts.searchPlaceholder", "搜索名称、说明或正文")
+                onTextEdited: page.searchQuery = text
+            }
+
+            Components.AppButton {
+                visible: String(page.searchQuery).trim() !== ""
+                text: Theme.I18n.tr("prompts.clearSearch", "清除搜索")
+                onClicked: {
+                    searchField.text = "";
+                    page.searchQuery = "";
+                }
+            }
+
+            Fluent.Label {
+                type: Fluent.Enums.label.type_caption
+                color: Fluent.Enums.textColor.secondary
+                // 上游 resultCount 走 aria（sr-only），此处显性化为可见文案；
+                // 仅在有搜索词时显示（无词时列表标题已足够）。
+                visible: String(page.searchQuery).trim() !== ""
+                text: page.visiblePrompts.length === 0
+                      ? Theme.I18n.fmt("prompts.noSearchResults", { query: String(page.searchQuery).trim() })
+                      : Theme.I18n.fmt("prompts.searchFound", { count: page.visiblePrompts.length })
+            }
+        }
+
+        // 错误状态（P0-A 共用件；文案逐字保留，重试接回原 page.refresh()）
+        // 审计①：loadError 源自 catch(e).message（:75/:542）⇒ 机器原文，拆 detail。
+        Components.AppErrorNotice {
+            visible: page.loadError !== ""
+            Layout.fillWidth: true
+            message: "加载提示词失败"
+            detail: page.loadError
+            retryText: "重试"
+            onRetryRequested: page.refresh()
+        }
+
+        // 空态（库里真没有条目）
+            // 布局坍缩修复（2026-12-27 指挥官 A 案）：空态是本分支唯一可见内容，
+            // 它不填高 ⇒ ColumnLayout 把余量摊到子项之间、工具行被推到页面中部
+            // （真机量测 skills 首内容带距页头 +282px；结构探针 z-cmp 系列实测
+            // 「根级不可见 filler」无效、「块自身 fillHeight ＋ 首尾弹性垫」有效：
+            // barY 95→0、文案仍居中）。零新增可见元素。
+        Item {
+            id: emptyArea
+            visible: !page.loading && page.loadError === "" && page.prompts.length === 0
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            implicitHeight: emptyLabel.implicitHeight
+
+            Text {
+                id: emptyLabel
+                anchors.centerIn: parent
+                text: "还没有提示词，点「添加提示词」新建。"
+                color: Fluent.Enums.secondaryForeground
+                font.pixelSize: Fluent.Enums.typography.body
+            }
+        }
+
+        // 主区：左列表右内容。P3：可见集改为搜索过滤后的结果；有词零命中时整块隐藏
+        // （上游 listEmpty 只看库空与否，但 PromptLibrary.tsx:66-71 另有一条
+        // noSearchResults 文案承担「搜不到」的提示——本端把它放在搜索行的计数位上，
+        // 见上方 RowLayout，避免两处同时说话）。
+        RowLayout {
+            id: mainArea
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: page.loadError === "" && page.visiblePrompts.length > 0
+            spacing: Fluent.Enums.spacing.xl
+
+            // ---- 列表 ----
+            Fluent.ScrollArea {
+                Layout.preferredWidth: 320
+                Layout.fillHeight: true
+
+                ColumnLayout {
+                    width: parent ? parent.width : 0
+                    spacing: Fluent.Enums.spacing.m
+
+                    // P3：迭代搜索过滤后的集合。modelData 直接就是 Prompt 对象
+                    // （QML Repeater 对 var 数组模型逐元素给 modelData），故不再用
+                    // page.prompts[index] 二次索引——过滤后两个数组下标已不对应。
+                    Repeater {
+                        model: page.visiblePrompts
+
+                        delegate: Components.AppCard {
+                            id: item
+                            required property int index
+                            required property var modelData
+
+                            readonly property var prompt: item.modelData
+                            readonly property bool selected: page.selectedId === prompt.id
+
+                            Layout.fillWidth: true
+                            // PKG-prompts：手拼三件套+整卡 MouseArea → AppCard
+                            // （clickEnabled+clicked()，同一赋值目标不变）。高度沿用原公式；
+                            // 选中态高亮改走 cardType（hover 型＝边框+底色差异由框架给）。
+                            // layout-fill-exempt（AppCard delegate 手算高度，ColumnLayout 遵守显式 height）
+                            height: col.implicitHeight + Fluent.Enums.spacing.l * 2
+                            clickEnabled: true
+                            cardType: selected ? Fluent.Enums.card.type_hover
+                                               : Fluent.Enums.card.type_default
+                            onClicked: page.selectedId = item.prompt.id
+
+                            ColumnLayout {
+                                id: col
+                                // Card default property → contentLoader.data 自带
+                                // contentPadding 边距（Card.qml:26）⇒ 不再加 margins。
+                                // 🔴 R1b 修复（同 AppsPage R1 根因）：Card 的内容容器
+                                // contentLoader 是 **Item 不是 Layout**（Card.qml:252），
+                                // Layout.fillWidth 对它无效 ⇒ 内层拿不到宽度上限。
+                                // 改用 anchors.fill: parent（contentLoader 非 autoHeight
+                                // 形态按 anchors 撑满，Card.qml:256-263）。
+                                anchors.fill: parent
+                                spacing: Fluent.Enums.spacing.xs
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Fluent.Enums.spacing.s
+
+                                    Fluent.Label {
+                                        Layout.fillWidth: true
+                                        text: item.prompt.name || ""
+                                        elide: Text.ElideRight
+                                        font.pixelSize: Fluent.Enums.typography.body
+                                        font.bold: item.selected
+                                    }
+
+                                    Rectangle {
+                                        visible: item.prompt.enabled === true
+                                        // card-exempt: pill 药丸徽标——Tag/Badge 无 pill 形态，
+                                        // 换控件即改视觉（ProviderCard.qml:74-79 同款豁免）。
+                                        radius: Fluent.Enums.radius.pill
+                                        color: Fluent.Enums.stateColor.selected
+                                        implicitWidth: badgeText.implicitWidth + Fluent.Enums.spacing.l
+                                        implicitHeight: badgeText.implicitHeight + Fluent.Enums.spacing.xs
+                                        Fluent.Label {
+                                            id: badgeText
+                                            anchors.centerIn: parent
+                                            text: "已启用"
+                                            font.pixelSize: Fluent.Enums.typography.captionCompact
+                                            customTextColor: Fluent.Enums.accentColor
+                                        }
+                                    }
+                                }
+
+                                Fluent.Label {
+                                    visible: (item.prompt.description || "") !== ""
+                                    Layout.fillWidth: true
+                                    text: item.prompt.description || ""
+                                    elide: Text.ElideRight
+                                    font.pixelSize: Fluent.Enums.typography.captionCompact
+                                    customTextColor: Fluent.Enums.secondaryForeground
+                                }
+
+                                RowLayout {
+                                    spacing: Fluent.Enums.spacing.s
+                                    visible: item.selected
+
+                                    Fluent.Button {
+                                        text: "编辑"
+                                        onClicked: formDialog.openFor(item.prompt, page.currentApp)
+                                    }
+                                    Fluent.Button {
+                                        text: item.prompt.enabled === true ? "禁用" : "启用"
+                                        onClicked: page._toggleEnabled(item.prompt.id)
+                                    }
+                                    Fluent.Button {
+                                        text: "删除"
+                                        onClicked: page._askDelete(item.prompt)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- 内容查看 ----
+            Fluent.Card {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                autoHeight: false
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: Fluent.Enums.spacing.l
+
+                    readonly property var sel: page._selected()
+
+                    Fluent.Label {
+                        text: page._selected() ? (page._selected().name || "") : ""
+                        font.pixelSize: Fluent.Enums.typography.subtitle
+                        font.bold: true
+                    }
+
+                    Fluent.Label {
+                        visible: page._selected() && (page._selected().description || "") !== ""
+                        text: page._selected() ? (page._selected().description || "") : ""
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                        font.pixelSize: Fluent.Enums.typography.caption
+                        customTextColor: Fluent.Enums.secondaryForeground
+                    }
+
+                    Fluent.TextEdit {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        multilineType: Fluent.Enums.input.multiline_plain
+                        readOnly: true
+                        text: page._selected() ? (page._selected().content || "") : ""
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== 对话框 ====================
+    PromptFormDialog {
+        id: formDialog
+        onSaved: page.refresh()
+    }
+
+    Fluent.ConfirmDialog {
+        id: deleteConfirm
+        level: Fluent.Enums.statusLevel.error
+        title: "删除提示词"
+        confirmText: "删除"
+        property string targetName: ""
+        message: ""
+        onConfirmed: page._deleteConfirmed()
+    }
+
+    property string _pendingDeleteId: ""
+
+    // ==================== 操作 ====================
+    function _upsert(app, id, prompt) {
+        // 键名对齐上游 prompts.ts：upsert_prompt { app, id, prompt }；返回 void
+        return Api.invoke("upsert_prompt", { app: app, id: id, prompt: prompt });
+    }
+
+    function _toggleEnabled(id) {
+        // enable_prompt { app, id }（上游语义：切换/设置启用态）
+        Api.invoke("enable_prompt", { app: page.currentApp, id: id })
+            .then(function () { page.refresh(); })
+            .catch(function (e) {
+                loadErrorToast(e);
+            });
+    }
+
+    function loadErrorToast(e) {
+        page.loadError = e && e.message ? e.message : String(e);
+    }
+
+    function _askDelete(prompt) {
+        page._pendingDeleteId = prompt.id;
+        deleteConfirm.targetName = prompt.name || prompt.id;
+        deleteConfirm.message = "确定删除「" + deleteConfirm.targetName + "」？删除后无法恢复。";
+        deleteConfirm.open();
+    }
+
+    function _deleteConfirmed() {
+        Api.invoke("delete_prompt", { app: page.currentApp, id: page._pendingDeleteId })
+            .then(function () { page.refresh(); })
+            .catch(loadErrorToast);
+    }
+}

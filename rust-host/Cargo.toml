@@ -1,0 +1,64 @@
+# coding: utf-8
+# cc-switch-prismqml Rust 宿主 crate（CONTRACT §5-S2）。
+# lib + bin 双目标：bridge/工厂在 lib（cxx-qt-build 以 src/lib.rs 为
+# include_prefix 命名空间根，bin 直接复用其生成符号），入口在 bin。
+
+[package]
+name = "cc-switch-prismqml-host"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "cc-switch-host"
+path = "src/main.rs"
+
+[dependencies]
+# 宿主门面；crates.io 发布版 0.11.1（与 <PrismQML 仓库> 同版本、内容零漂移，
+# 2026-12-27 核实）。crate 内含 vendor/cpp 与 vendor/prismqml/PrismQML。
+prismqml = "0.11.1"
+# 去 Tauri 化后端（Phase 2 真接线）：host::dispatch 走这里。
+# features：rusthost-no-autofill 跳过 backend lib.rs 的 Tauri Webview
+# autofill 段（统一图里 tao→windows 0.62 与 webview2-com 0.38 的 0.61
+# 双版本共存，cast trait 不可见；该段 PrismQML 宿主不执行）。
+cc-switch = { path = "../backend", features = ["rusthost-no-autofill"] }
+# dispatch 需要 tokio runtime 上下文；宿主自建 multi-thread runtime 后 enter。
+tokio = { version = "1", features = ["rt-multi-thread"] }
+# cxx-qt bridge 需要的 Qt 类型；版本与 prism-host 的 Cargo.lock 对齐。
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_qml", "qt_gui"] }
+serde_json = "1.0"
+# B 类断言需自行编解码 base64 对照 get_session_image 返回值；版本与 backend
+# 的 base64 = "0.22" 一致（Cargo.lock 内已有 0.22.1，不引新版本）。
+base64 = "0.22"
+# backend lib.rs 的 autofill 修复：统一图里 tao/process-wrap→windows-core
+# 解析 0.62，而 webview2-com 0.38 的类型实现 0.61 的 Interface trait（双版
+# 本共存时 `windows::core` 0.62 的 cast 对 0.61 类型不可见）。把该依赖以
+# rename 包名直接加进 backend 自身的 [dependencies]（见 backend/Cargo.toml
+# 「rust-host 统一图修复」注释），使 backend 源码可 `use windows_core_061`。
+cxx = "1.0"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# V1.3 A 批 spike：IFileOpenDialog/IFileSaveDialog + CoInitializeEx + PostMessageW。
+# **钉 0.61 与 backend 同版本**：统一图里 tauri/tao 一路把 windows-core 拉到 0.62，
+# backend 已因此踩坑并以 rename 包名自解（backend/Cargo.toml「rust-host 统一图
+# 修复」段 + backend/src/lib.rs:143 注释）；宿主再引别的版本会重演同一类
+# 「双版本共存 ⇒ cast trait 不可见」问题。features 逐条对齐 backend 所需子集
+# （Shell 供 IFileDialog、Foundation 供 HWND/BOOL、WindowsAndMessaging 供
+# PostMessageW/WM_CLOSE、System_Com 供 CoInitializeEx）。
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Com",
+] }
+
+[build-dependencies]
+cxx-qt-build = "0.10"
+# Common Controls v6 激活清单嵌入（见 build.rs 注释；钉本地缓存已有版本）。
+embed-resource = "=3.0.12"
+[patch.crates-io]
+cxx-qt-build = { path = "vendor/cxx-qt-build" }

@@ -1,0 +1,313 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/directoryApps.ts",
+  "extractedAt": "2026-12-22T22:02:36.968Z",
+  "extractor": "tools/extract-catalog.mjs",
+  "exportedValues": 6,
+  "entries": {
+   "ALL_DIRECTORY_FIELDS": 21,
+   "DIRECTORY_APP": 19,
+   "DIRECTORY_APPS": 19,
+   "directoryFieldForApp": 0,
+   "sanitizeDir": 0,
+   "sanitizeDirectoryFields": 0
+  },
+  "valuesWithFunctionsStripped": []
+ },
+ "ALL_DIRECTORY_FIELDS": [
+  "claudeConfigDir",
+  "claudeDesktopConfigDir",
+  "codexConfigDir",
+  "geminiConfigDir",
+  "grokConfigDir",
+  "opencodeConfigDir",
+  "openclawConfigDir",
+  "hermesConfigDir",
+  "piConfigDir",
+  "mcodeConfigDir",
+  "kimiConfigDir",
+  "dshConfigDir",
+  "agyConfigDir",
+  "ompConfigDir",
+  "copilotConfigDir",
+  "workbuddyConfigDir",
+  "codebuddyConfigDir",
+  "zcodeConfigDir",
+  "qoderConfigDir",
+  "qoderCnConfigDir",
+  "workbuddyAiConfigDir"
+ ],
+ "DIRECTORY_APP": {
+  "claude": {
+   "app": "claude",
+   "field": "claudeConfigDir",
+   "defaultFolder": ".claude",
+   "placeholderKey": "settings.browsePlaceholderClaude",
+   "syncsLive": true
+  },
+  "claude-desktop": {
+   "app": "claude-desktop",
+   "field": "claudeDesktopConfigDir",
+   "defaultFolder": ".config/Claude-3p/configLibrary",
+   "placeholderKey": "settings.browsePlaceholderClaudeDesktop",
+   "syncsLive": true
+  },
+  "codex": {
+   "app": "codex",
+   "field": "codexConfigDir",
+   "defaultFolder": ".codex",
+   "placeholderKey": "settings.browsePlaceholderCodex",
+   "syncsLive": true
+  },
+  "gemini": {
+   "app": "gemini",
+   "field": "geminiConfigDir",
+   "defaultFolder": ".gemini",
+   "placeholderKey": "settings.browsePlaceholderGemini",
+   "syncsLive": true
+  },
+  "grokbuild": {
+   "app": "grokbuild",
+   "field": "grokConfigDir",
+   "defaultFolder": ".grok",
+   "placeholderKey": "settings.browsePlaceholderGrok",
+   "syncsLive": true
+  },
+  "opencode": {
+   "app": "opencode",
+   "field": "opencodeConfigDir",
+   "defaultFolder": ".config/opencode",
+   "placeholderKey": "settings.browsePlaceholderOpencode",
+   "syncsLive": true
+  },
+  "openclaw": {
+   "app": "openclaw",
+   "field": "openclawConfigDir",
+   "defaultFolder": ".openclaw",
+   "placeholderKey": "settings.browsePlaceholderOpenclaw",
+   "syncsLive": true
+  },
+  "hermes": {
+   "app": "hermes",
+   "field": "hermesConfigDir",
+   "defaultFolder": ".hermes",
+   "placeholderKey": "settings.browsePlaceholderHermes",
+   "syncsLive": true
+  },
+  "pi": {
+   "app": "pi",
+   "field": "piConfigDir",
+   "defaultFolder": ".pi/agent",
+   "placeholderKey": "settings.browsePlaceholderPi",
+   "syncsLive": false
+  },
+  "mcode": {
+   "app": "mcode",
+   "field": "mcodeConfigDir",
+   "defaultFolder": ".minimax",
+   "placeholderKey": "settings.browsePlaceholderMcode",
+   "syncsLive": false
+  },
+  "kimi": {
+   "app": "kimi",
+   "field": "kimiConfigDir",
+   "defaultFolder": ".kimi-code",
+   "placeholderKey": "settings.browsePlaceholderKimi",
+   "syncsLive": false
+  },
+  "dsh": {
+   "app": "dsh",
+   "field": "dshConfigDir",
+   "defaultFolder": ".dsh",
+   "placeholderKey": "settings.browsePlaceholderDsh",
+   "syncsLive": false
+  },
+  "agy": {
+   "app": "agy",
+   "field": "agyConfigDir",
+   "defaultFolder": ".gemini",
+   "placeholderKey": "settings.browsePlaceholderAgy",
+   "syncsLive": true
+  },
+  "omp": {
+   "app": "omp",
+   "field": "ompConfigDir",
+   "defaultFolder": ".omp/agent",
+   "placeholderKey": "settings.browsePlaceholderOmp",
+   "syncsLive": false
+  },
+  "copilot": {
+   "app": "copilot",
+   "field": "copilotConfigDir",
+   "defaultFolder": ".copilot",
+   "placeholderKey": "settings.browsePlaceholderCopilot",
+   "syncsLive": false
+  },
+  "workbuddy": {
+   "app": "workbuddy",
+   "field": "workbuddyConfigDir",
+   "defaultFolder": ".workbuddy",
+   "placeholderKey": "settings.browsePlaceholderWorkbuddy",
+   "syncsLive": false
+  },
+  "codebuddy": {
+   "app": "codebuddy",
+   "field": "codebuddyConfigDir",
+   "defaultFolder": ".codebuddy",
+   "placeholderKey": "settings.browsePlaceholderCodebuddy",
+   "syncsLive": false
+  },
+  "zcode": {
+   "app": "zcode",
+   "field": "zcodeConfigDir",
+   "defaultFolder": ".zcode",
+   "placeholderKey": "settings.browsePlaceholderZcode",
+   "syncsLive": true
+  },
+  "qoder": {
+   "app": "qoder",
+   "field": "qoderConfigDir",
+   "defaultFolder": ".qoder",
+   "placeholderKey": "settings.browsePlaceholderQoder",
+   "syncsLive": false
+  }
+ },
+ "DIRECTORY_APPS": [
+  {
+   "app": "claude",
+   "field": "claudeConfigDir",
+   "defaultFolder": ".claude",
+   "placeholderKey": "settings.browsePlaceholderClaude",
+   "syncsLive": true
+  },
+  {
+   "app": "claude-desktop",
+   "field": "claudeDesktopConfigDir",
+   "defaultFolder": ".config/Claude-3p/configLibrary",
+   "placeholderKey": "settings.browsePlaceholderClaudeDesktop",
+   "syncsLive": true
+  },
+  {
+   "app": "codex",
+   "field": "codexConfigDir",
+   "defaultFolder": ".codex",
+   "placeholderKey": "settings.browsePlaceholderCodex",
+   "syncsLive": true
+  },
+  {
+   "app": "gemini",
+   "field": "geminiConfigDir",
+   "defaultFolder": ".gemini",
+   "placeholderKey": "settings.browsePlaceholderGemini",
+   "syncsLive": true
+  },
+  {
+   "app": "grokbuild",
+   "field": "grokConfigDir",
+   "defaultFolder": ".grok",
+   "placeholderKey": "settings.browsePlaceholderGrok",
+   "syncsLive": true
+  },
+  {
+   "app": "opencode",
+   "field": "opencodeConfigDir",
+   "defaultFolder": ".config/opencode",
+   "placeholderKey": "settings.browsePlaceholderOpencode",
+   "syncsLive": true
+  },
+  {
+   "app": "openclaw",
+   "field": "openclawConfigDir",
+   "defaultFolder": ".openclaw",
+   "placeholderKey": "settings.browsePlaceholderOpenclaw",
+   "syncsLive": true
+  },
+  {
+   "app": "hermes",
+   "field": "hermesConfigDir",
+   "defaultFolder": ".hermes",
+   "placeholderKey": "settings.browsePlaceholderHermes",
+   "syncsLive": true
+  },
+  {
+   "app": "pi",
+   "field": "piConfigDir",
+   "defaultFolder": ".pi/agent",
+   "placeholderKey": "settings.browsePlaceholderPi",
+   "syncsLive": false
+  },
+  {
+   "app": "mcode",
+   "field": "mcodeConfigDir",
+   "defaultFolder": ".minimax",
+   "placeholderKey": "settings.browsePlaceholderMcode",
+   "syncsLive": false
+  },
+  {
+   "app": "kimi",
+   "field": "kimiConfigDir",
+   "defaultFolder": ".kimi-code",
+   "placeholderKey": "settings.browsePlaceholderKimi",
+   "syncsLive": false
+  },
+  {
+   "app": "dsh",
+   "field": "dshConfigDir",
+   "defaultFolder": ".dsh",
+   "placeholderKey": "settings.browsePlaceholderDsh",
+   "syncsLive": false
+  },
+  {
+   "app": "agy",
+   "field": "agyConfigDir",
+   "defaultFolder": ".gemini",
+   "placeholderKey": "settings.browsePlaceholderAgy",
+   "syncsLive": true
+  },
+  {
+   "app": "omp",
+   "field": "ompConfigDir",
+   "defaultFolder": ".omp/agent",
+   "placeholderKey": "settings.browsePlaceholderOmp",
+   "syncsLive": false
+  },
+  {
+   "app": "copilot",
+   "field": "copilotConfigDir",
+   "defaultFolder": ".copilot",
+   "placeholderKey": "settings.browsePlaceholderCopilot",
+   "syncsLive": false
+  },
+  {
+   "app": "workbuddy",
+   "field": "workbuddyConfigDir",
+   "defaultFolder": ".workbuddy",
+   "placeholderKey": "settings.browsePlaceholderWorkbuddy",
+   "syncsLive": false
+  },
+  {
+   "app": "codebuddy",
+   "field": "codebuddyConfigDir",
+   "defaultFolder": ".codebuddy",
+   "placeholderKey": "settings.browsePlaceholderCodebuddy",
+   "syncsLive": false
+  },
+  {
+   "app": "zcode",
+   "field": "zcodeConfigDir",
+   "defaultFolder": ".zcode",
+   "placeholderKey": "settings.browsePlaceholderZcode",
+   "syncsLive": true
+  },
+  {
+   "app": "qoder",
+   "field": "qoderConfigDir",
+   "defaultFolder": ".qoder",
+   "placeholderKey": "settings.browsePlaceholderQoder",
+   "syncsLive": false
+  }
+ ],
+ "directoryFieldForApp": "__fn__",
+ "sanitizeDir": "__fn__",
+ "sanitizeDirectoryFields": "__fn__"
+}

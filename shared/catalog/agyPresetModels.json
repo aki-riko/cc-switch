@@ -1,0 +1,68 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/agyPresetModels.ts",
+  "extractedAt": "2026-12-22T22:02:37.148Z",
+  "extractor": "tools/extract-catalog.mjs (controlled text parse of non-exported const)",
+  "note": "AGY_GEMINI_4_MODELS 为非 export const，经正则定位字面量块 + Function 求值抽取；自检通过（4 条目、字段结构完整）。",
+  "exportedValues": 2,
+  "valuesWithFunctionsStripped": [],
+  "sourceLines": "7-33",
+  "entries": {
+   "AGY_GEMINI_4_MODELS": 4
+  },
+  "selfCheck": {
+   "expectedIds": [
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-4-argon"
+   ],
+   "found": 4,
+   "structureOk": true
+  }
+ },
+ "AGY_GEMINI_4_MODELS": {
+  "gemini-4-hydrogen": {
+   "maxTokens": 1048576,
+   "maxOutputTokens": 65536,
+   "effortVariants": [
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "supportsImages": true
+  },
+  "gemini-4-neon": {
+   "maxTokens": 1048576,
+   "maxOutputTokens": 65536,
+   "effortVariants": [
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+   ],
+   "supportsImages": true
+  },
+  "gemini-4-carbon": {
+   "maxTokens": 1048576,
+   "maxOutputTokens": 32768,
+   "effortVariants": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "supportsImages": true
+  },
+  "gemini-4-argon": {
+   "maxTokens": 1048576,
+   "maxOutputTokens": 32768,
+   "effortVariants": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "supportsImages": true
+  }
+ }
+}

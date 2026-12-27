@@ -1,31 +1,41 @@
-node_modules
+# ---- 构建产物 ----
+target/
 dist/
-release/
-.DS_Store
-*.log
-.env
-.env.local
-*.tsbuildinfo
-.npmrc
-CLAUDE.md
-AGENTS.md
-GEMINI.md
-/.claude
-/.codex
-/.gemini
-/.cc-switch
-/.idea
-/.vscode
-vitest-report.json
-nul
+.artifacts/
+node_modules/
+__pycache__/
+*.pyc
 
-# Flatpak build artifacts
-flatpak/cc-switch.deb
-flatpak-build/
-flatpak-repo/
-.worktrees/
-.spec-workflow/
-copilot-api
-.history
-CODEBUDDY.md
-mainWindow.js
+# ---- Tauri/tcargo 生成的中间物 ----
+# backend/build.rs 只调 tauri_build::build() 与嵌 Common Controls 清单，不读写 gen/；
+# 上游 src-tauri 也没有 gen/ ⇒ clean clone 后自动重建。
+backend/gen/
+
+# ---- 会话草稿与一次性探针（随任务清空）----
+# 只排除 _scratch/ 自身；同级 tests/（冒烟脚本与对照夹具）正常入库。
+_scratch/
+
+# ---- 运行期输出快照（非源码）----
+rust-host/run_judge-last-exe-output.txt
+
+# ---- 巡检流水账：不进仓库、本地保留 ----
+docs/STATUS.md
+docs/STATUS_recovered_from_bak.md
+
+# ---- 凭据类：本仓不放真值 ----
+.env
+.env.*
+*.local.json
+
+# ---- 日志、可执行文件、压缩包 ----
+*.log
+*.exe
+*.dll
+*.pdb
+*.msi
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz

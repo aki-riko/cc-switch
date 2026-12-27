@@ -1,0 +1,4 @@
+module PagesAuth
+
+AuthPage AuthPage.qml
+LoginDialog LoginDialog.qml

@@ -1,0 +1,104 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/codingPlanProviders.ts",
+  "extractedAt": "2026-12-22T22:02:36.920Z",
+  "extractor": "tools/extract-catalog.mjs",
+  "exportedValues": 5,
+  "entries": {
+   "CODING_PLAN_PROVIDERS": 11,
+   "codingPlanEnabledByDefault": 0,
+   "detectCodingPlanProvider": 0,
+   "extractBaseUrlForUsageDetection": 0,
+   "injectCodingPlanUsageScript": 0,
+   "CODING_PLAN_PROVIDERS.patternDecoded": 10,
+   "CODING_PLAN_PROVIDERS.patternUndecodable": 0
+  },
+  "valuesWithFunctionsStripped": [],
+  "note": "pattern 由上游 urlHostPattern(host[,path]) 生成（utils/urlHostPattern.ts:7-13）；此处还原为 {urlHostPattern: host正则片段, path?: 路径前缀}，消费端用同一模板重建 RegExp。"
+ },
+ "CODING_PLAN_PROVIDERS": [
+  {
+   "id": "kimi",
+   "label": "Kimi For Coding",
+   "pattern": {
+    "urlHostPattern": "api\\.kimi\\.(?:com|ai)",
+    "path": "\\/coding"
+   }
+  },
+  {
+   "id": "zhipu",
+   "label": "Zhipu GLM (智谱)",
+   "pattern": {
+    "urlHostPattern": "(?:bigmodel\\.cn|api\\.z\\.ai)"
+   }
+  },
+  {
+   "id": "zhipu_team",
+   "label": "Zhipu GLM Team (智谱团队)",
+   "pattern": null
+  },
+  {
+   "id": "minimax",
+   "label": "MiniMax",
+   "pattern": {
+    "urlHostPattern": "api\\.(?:minimaxi\\.com|minimax\\.(?:io|cn))"
+   }
+  },
+  {
+   "id": "zenmux",
+   "label": "ZenMux",
+   "pattern": {
+    "urlHostPattern": "zenmux\\.ai"
+   }
+  },
+  {
+   "id": "volcengine",
+   "label": "火山方舟 (Volcengine)",
+   "pattern": {
+    "urlHostPattern": "volces\\.com",
+    "path": "\\/api\\/(?:plan|coding)"
+   }
+  },
+  {
+   "id": "opencode_go",
+   "label": "OpenCode Go",
+   "pattern": {
+    "urlHostPattern": "opencode\\.ai",
+    "path": "\\/(?:zen|inference)\\/go"
+   }
+  },
+  {
+   "id": "command_code",
+   "label": "Command Code",
+   "pattern": {
+    "urlHostPattern": "api\\.commandcode\\.ai",
+    "path": "\\/provider(?:[/?#]|\\s*$)"
+   }
+  },
+  {
+   "id": "ollama_cloud",
+   "label": "Ollama Cloud",
+   "pattern": {
+    "urlHostPattern": "ollama\\.com"
+   }
+  },
+  {
+   "id": "mimo",
+   "label": "Xiaomi MiMo Token Plan",
+   "pattern": {
+    "urlHostPattern": "token-plan-cn\\.xiaomimimo\\.com"
+   }
+  },
+  {
+   "id": "openkodo",
+   "label": "OpenKodo",
+   "pattern": {
+    "urlHostPattern": "api\\.openkodo\\.(?:ai|dev)"
+   }
+  }
+ ],
+ "codingPlanEnabledByDefault": "__fn__",
+ "detectCodingPlanProvider": "__fn__",
+ "extractBaseUrlForUsageDetection": "__fn__",
+ "injectCodingPlanUsageScript": "__fn__"
+}

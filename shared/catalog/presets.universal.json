@@ -1,0 +1,72 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/universalProviderPresets.ts",
+  "extractedAt": "2026-12-22T22:02:36.951Z",
+  "extractor": "tools/extract-catalog.mjs",
+  "exportedValues": 2,
+  "entries": {
+   "createUniversalProviderFromPreset": 0,
+   "universalProviderPresets": 2
+  },
+  "valuesWithFunctionsStripped": []
+ },
+ "createUniversalProviderFromPreset": "__fn__",
+ "universalProviderPresets": [
+  {
+   "name": "NewAPI",
+   "providerType": "newapi",
+   "defaultApps": {
+    "claude": true,
+    "codex": true,
+    "gemini": true
+   },
+   "defaultModels": {
+    "claude": {
+     "model": "claude-sonnet-5-5",
+     "haikuModel": "claude-haiku-5-5",
+     "sonnetModel": "claude-sonnet-5-5",
+     "opusModel": "claude-opus-5-5"
+    },
+    "codex": {
+     "model": "gpt-6.2-sol",
+     "reasoningEffort": "high"
+    },
+    "gemini": {
+     "model": "gemini-4-hydrogen"
+    }
+   },
+   "websiteUrl": "https://www.newapi.pro",
+   "icon": "newapi",
+   "iconColor": "#00A67E",
+   "description": "NewAPI 是一个可自部署的 API 网关，支持 Anthropic、OpenAI、Gemini 等多种协议"
+  },
+  {
+   "name": "自定义网关",
+   "providerType": "custom_gateway",
+   "defaultApps": {
+    "claude": true,
+    "codex": true,
+    "gemini": true
+   },
+   "defaultModels": {
+    "claude": {
+     "model": "claude-sonnet-5-5",
+     "haikuModel": "claude-haiku-5-5",
+     "sonnetModel": "claude-sonnet-5-5",
+     "opusModel": "claude-opus-5-5"
+    },
+    "codex": {
+     "model": "gpt-6.2-sol",
+     "reasoningEffort": "high"
+    },
+    "gemini": {
+     "model": "gemini-4-hydrogen"
+    }
+   },
+   "icon": "openai",
+   "iconColor": "#6366F1",
+   "description": "自定义配置的 API 网关",
+   "isCustomTemplate": true
+  }
+ ]
+}

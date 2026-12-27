@@ -1,0 +1,15 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/presetSortOrder.ts",
+  "extractedAt": "2026-12-22T22:02:36.421Z",
+  "extractor": "tools/extract-catalog.mjs",
+  "exportedValues": 1,
+  "entries": {
+   "PRESET_SORT_WEIGHTS": 1
+  },
+  "valuesWithFunctionsStripped": []
+ },
+ "PRESET_SORT_WEIGHTS": {
+  "FastAIToken": 100
+ }
+}

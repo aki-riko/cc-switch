@@ -1,0 +1,36 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/constants.ts",
+  "extractedAt": "2026-12-22T22:02:36.376Z",
+  "extractor": "tools/extract-catalog.mjs",
+  "exportedValues": 4,
+  "entries": {
+   "OAUTH_PROVIDER_TYPES": 3,
+   "PROVIDER_TYPES": 3,
+   "TEMPLATE_TYPES": 8,
+   "isOAuthProviderType": 0
+  },
+  "valuesWithFunctionsStripped": []
+ },
+ "OAUTH_PROVIDER_TYPES": [
+  "github_copilot",
+  "codex_oauth",
+  "xai_oauth"
+ ],
+ "PROVIDER_TYPES": {
+  "GITHUB_COPILOT": "github_copilot",
+  "CODEX_OAUTH": "codex_oauth",
+  "XAI_OAUTH": "xai_oauth"
+ },
+ "TEMPLATE_TYPES": {
+  "CUSTOM": "custom",
+  "GENERAL": "general",
+  "NEW_API": "newapi",
+  "SUB2API": "sub2api",
+  "GITHUB_COPILOT": "github_copilot",
+  "TOKEN_PLAN": "token_plan",
+  "BALANCE": "balance",
+  "OFFICIAL_SUBSCRIPTION": "official_subscription"
+ },
+ "isOAuthProviderType": "__fn__"
+}

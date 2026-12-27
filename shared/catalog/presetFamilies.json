@@ -1,0 +1,118 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/presetFamilies.ts",
+  "extractedAt": "2026-12-22T22:02:36.391Z",
+  "extractor": "tools/extract-catalog.mjs",
+  "exportedValues": 3,
+  "entries": {
+   "PRESET_FAMILIES": 19,
+   "PRESET_PLAN_KEYS": 11,
+   "PRESET_REGION_KEYS": 2
+  },
+  "valuesWithFunctionsStripped": []
+ },
+ "PRESET_FAMILIES": {
+  "astron": {
+   "name": "Astron"
+  },
+  "aws-bedrock": {
+   "name": "AWS Bedrock"
+  },
+  "baidu-qianfan": {
+   "name": "Baidu Qianfan"
+  },
+  "compshare": {
+   "name": "Compshare",
+   "nameKey": "providerForm.presets.ucloud"
+  },
+  "kimi": {
+   "name": "Kimi",
+   "planOrder": [
+    "payg",
+    "coding"
+   ]
+  },
+  "minimax": {
+   "name": "MiniMax",
+   "planOrder": [
+    "tokenPlan",
+    "payg"
+   ]
+  },
+  "opencode": {
+   "name": "OpenCode",
+   "planOrder": [
+    "coding",
+    "payg"
+   ]
+  },
+  "qianwen": {
+   "name": "千问AI平台"
+  },
+  "qwencloud": {
+   "name": "QwenCloud"
+  },
+  "siliconflow": {
+   "name": "SiliconFlow"
+  },
+  "soruxgpt": {
+   "name": "SoruxGPT",
+   "planOrder": [
+    "payg",
+    "codingPlan"
+   ]
+  },
+  "stepfun": {
+   "name": "StepFun"
+  },
+  "streamlake": {
+   "name": "StreamLake"
+  },
+  "sudocode": {
+   "name": "SudoCode"
+  },
+  "tencent": {
+   "name": "Tencent Cloud",
+   "nameKey": "providerPreset.family.tencent",
+   "planOrder": [
+    "tokenPlan",
+    "enterpriseLite",
+    "enterprisePro"
+   ]
+  },
+  "vercel": {
+   "name": "Vercel AI Gateway",
+   "planOrder": [
+    "payg",
+    "tokenPass"
+   ]
+  },
+  "volcengine": {
+   "name": "Volcengine",
+   "nameKey": "providerPreset.family.volcengine"
+  },
+  "xiaomi-mimo": {
+   "name": "Xiaomi MiMo"
+  },
+  "zhipu": {
+   "name": "Zhipu GLM"
+  }
+ },
+ "PRESET_PLAN_KEYS": [
+  "payg",
+  "coding",
+  "codingPlan",
+  "agentPlan",
+  "tokenPlan",
+  "tokenPass",
+  "enterpriseLite",
+  "enterprisePro",
+  "stepPlan",
+  "aksk",
+  "apiKey"
+ ],
+ "PRESET_REGION_KEYS": [
+  "cn",
+  "intl"
+ ]
+}

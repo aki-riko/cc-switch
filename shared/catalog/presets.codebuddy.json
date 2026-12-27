@@ -1,0 +1,135 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/codebuddyProviderPresets.ts",
+  "extractedAt": "2026-12-22T22:02:36.836Z",
+  "extractor": "tools/extract-catalog.mjs",
+  "exportedValues": 3,
+  "entries": {
+   "CODEBUDDY_OFFICIAL_AUTH_PROVIDER": 0,
+   "CODEBUDDY_OFFICIAL_ID_PREFIX": 0,
+   "codebuddyProviderPresets": 7
+  },
+  "valuesWithFunctionsStripped": []
+ },
+ "CODEBUDDY_OFFICIAL_AUTH_PROVIDER": "codebuddy_oauth",
+ "CODEBUDDY_OFFICIAL_ID_PREFIX": "codebuddy-official-",
+ "codebuddyProviderPresets": [
+  {
+   "name": "CodeBuddy Official",
+   "nameKey": "codebuddy.official.presetName",
+   "providerKey": "",
+   "websiteUrl": "https://www.codebuddy.ai",
+   "category": "official",
+   "icon": "codebuddy",
+   "settingsConfig": {}
+  },
+  {
+   "name": "DeepSeek",
+   "providerKey": "deepseek-flash",
+   "websiteUrl": "https://platform.deepseek.com",
+   "apiKeyUrl": "https://platform.deepseek.com/api_keys",
+   "category": "cn_official",
+   "icon": "deepseek",
+   "settingsConfig": {
+    "name": "DeepSeek Flash",
+    "vendor": "DeepSeek",
+    "url": "https://api.deepseek.com/v1/chat/completions",
+    "apiKey": "",
+    "maxInputTokens": 128000,
+    "maxOutputTokens": 8192,
+    "supportsToolCall": true,
+    "supportsImages": true
+   }
+  },
+  {
+   "name": "Xiaomi MiMo",
+   "providerKey": "mimo-v2.6-pro",
+   "websiteUrl": "https://platform.xiaomimimo.com",
+   "category": "cn_official",
+   "icon": "xiaomimimo",
+   "settingsConfig": {
+    "name": "mimo-v2.6-pro",
+    "vendor": "MiMo",
+    "url": "https://api.xiaomimimo.com/v1/chat/completions",
+    "apiKey": "",
+    "supportsToolCall": true,
+    "supportsImages": true
+   }
+  },
+  {
+   "name": "LongCat",
+   "providerKey": "LongCat-2.5",
+   "websiteUrl": "https://longcat.chat/platform",
+   "category": "cn_official",
+   "icon": "longcat",
+   "settingsConfig": {
+    "name": "LongCat-2.5",
+    "vendor": "LongCat",
+    "url": "https://api.longcat.chat/openai/v1/chat/completions",
+    "apiKey": "",
+    "supportsToolCall": true,
+    "supportsImages": true,
+    "supportsReasoning": true
+   }
+  },
+  {
+   "name": "ModelGo",
+   "providerKey": "gpt-6.2-sol",
+   "websiteUrl": "https://modelgo.ai",
+   "apiKeyUrl": "https://modelgo.ai/?utm_source=cc-switch&utm_medium=sponsorship&utm_content=app&campaign_id=cc-switch&ad_group_id=app",
+   "category": "aggregator",
+   "isPartner": true,
+   "partnerPromotionKey": "modelgo",
+   "icon": "modelgo",
+   "settingsConfig": {
+    "name": "GPT-6.2 Sol",
+    "vendor": "ModelGo",
+    "url": "https://api.modelgo.ai/v1/chat/completions",
+    "apiKey": "",
+    "maxInputTokens": 272000,
+    "maxOutputTokens": 128000,
+    "supportsToolCall": true,
+    "supportsImages": true,
+    "supportsReasoning": true
+   }
+  },
+  {
+   "name": "OpenKodo",
+   "providerKey": "deepseek-v4.1-flash-1214",
+   "websiteUrl": "https://openkodo.ai",
+   "apiKeyUrl": "https://openkodo.ai/dashboard/keys",
+   "category": "third_party",
+   "icon": "openkodo",
+   "settingsConfig": {
+    "name": "DeepSeek V4.1 Flash",
+    "vendor": "OpenKodo",
+    "url": "https://api.openkodo.ai/v1/chat/completions",
+    "apiKey": "",
+    "maxInputTokens": 1000000,
+    "maxOutputTokens": 65536,
+    "supportsToolCall": true,
+    "supportsImages": true,
+    "supportsReasoning": true
+   }
+  },
+  {
+   "name": "OpenDesign",
+   "providerKey": "deepseek-v4.1-flash",
+   "websiteUrl": "https://open-design.ai",
+   "apiKeyUrl": "https://open-design.ai/cloud/api-keys",
+   "category": "third_party",
+   "icon": "opendesign",
+   "settingsConfig": {
+    "name": "DeepSeek V4.1 Flash",
+    "vendor": "OpenDesign",
+    "url": "https://amr-link.open-design.ai/v1/chat/completions",
+    "apiKey": "",
+    "maxInputTokens": 1000000,
+    "maxOutputTokens": 65536,
+    "supportsToolCall": true,
+    "supportsImages": true,
+    "supportsReasoning": true
+   }
+  }
+ ]
+}

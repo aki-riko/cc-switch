@@ -1,0 +1,18 @@
+// 反向对照：脚本已自带 let __guardCount 声明与自增（check 定义为多行形态，
+// 匹配工具的 checkDefRe）。add-smoke-guard 应完全跳过插入：重跑后
+// DECL_COUNT 仍为 2（真声明＋注释引述）、INCREMENT_COUNT 仍为 2（声明后自增＋
+// check 内自增），且文件里不出现第二个「计数护栏（头部挂钩）」块。
+import { readFileSync } from "node:fs";
+const SRC = readFileSync("_scratch/guarddecl-ctl/smoke-dupdecl.mjs", "utf8");
+let __guardCount = 0;
+const check = (cond, msg) => {
+    __guardCount++;
+    console.log("ok:", msg);
+};
+check(true, "a");
+check(true, "b");
+console.log("guard=" + __guardCount);
+console.log("DECL_COUNT=" + (SRC.match(/(?:let|var)\s+__guardCount\b/g) || []).length);
+console.log("INCREMENT_COUNT=" + (SRC.match(/__guardCount\+\+/g) || []).length);
+console.log("WRAPHEAD_COUNT=" + (SRC.match(/计数护栏（头部挂钩）/g) || []).length);
+process.exit(0);

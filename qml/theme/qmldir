@@ -1,0 +1,5 @@
+module Theme
+
+singleton Constants Constants.qml
+singleton I18n I18n.qml
+singleton AppEvents AppEvents.qml

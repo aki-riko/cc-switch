@@ -1,0 +1,3 @@
+module Tray
+
+TrayPanel TrayPanel.qml

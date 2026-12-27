@@ -1,0 +1,6 @@
+module PagesUsage
+
+UsagePage UsagePage.qml
+UsageTrendChart UsageTrendChart.qml
+RequestDetailDialog RequestDetailDialog.qml
+PricingPanelDialog PricingPanelDialog.qml

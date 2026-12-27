@@ -1,0 +1,901 @@
+// McpPage — MCP 服务器管理页（Phase 3B）。
+//
+// 数据契约（命令名/入参照抄上游 src/lib/api/mcp.ts v3.7.0 统一 MCP API）：
+//   Api.invoke("get_mcp_servers")                                  → McpServersMap {id: McpServer}
+//   Api.invoke("upsert_mcp_server", { server })                    → void（新增与更新同命令）
+//   Api.invoke("delete_mcp_server", { id })                        → boolean
+//   Api.invoke("toggle_mcp_app", { serverId, app, enabled })       → void
+//   Api.invoke("import_mcp_from_apps", ids ? {ids} : undefined)    → number（UI 入口：导入按钮 importAll() 传 {} 导入全部）
+//   Api.invoke("get_unreadable_mcp_servers")                       → UnreadableEntry[]
+//     （条目 { id, name, error }——backend dao/mod.rs:51 #[serde(rename_all="camelCase")]；
+//     删除不可读行与可读行走同一条 delete_mcp_server（上游 services/mcp.rs:326-330
+//     delete_server 先查 get_unreadable_mcp_server）。V1.3 M 批接入。）
+// McpServer/McpServerSpec/McpApps 字段对照 src/types.ts:896-955；apps 启停是
+// 「每服务器 × 每应用」矩阵——本页以 claude/codex/gemini 三个主应用 tab 过滤展示，
+// 开关即 toggle_mcp_app(当前 tab 应用)。
+//
+// 错误态：任何命令 reject（含真实 backend「未注册的命令: xxx」）以错误 Toast
+// 呈现后端消息文本；页面不崩、保留已有列表。
+import QtQuick
+import QtQuick.Layouts
+import PrismQML as Fluent
+import "../../lib/api.js" as Api
+import "../../components" as Components
+import "../../theme" as Theme
+import "./mock.js" as Mock
+import "./presets.js" as McpPresets
+
+Item {
+    id: control
+
+    // ==================== Internal State ====================
+    property var _serversMap: null        // {id: McpServer}；null=未加载
+    property bool _loading: false
+    property string _appFilter: "claude"  // 列表按该应用的启用状态展示开关
+    property int _bulkPending: 0          // setAllEnabled 在途请求数
+    property int _bulkFailed: 0           // setAllEnabled 失败计数
+    // ---- V1.3 M 批：搜索（G2）＋批量作用域跟随搜索（G3）＋不可读条目提示条（G1）----
+    // 搜索文本＝白名单字段拼接（上游 UnifiedMcpPanel.getMcpSearchText :67-90：
+    // id/name/description/tags/type/command/args/cwd/url/homepage/docs/source，
+    // 显式排除 env 与 headers——凭据不进搜索文本）。
+    property string _searchQuery: ""      // 原始输入；过滤前先 trim+toLowerCase
+    // 不可读条目（上游 UnreadableEntriesNotice.tsx:28-70：danger 提示条＋删除按钮，
+    // 不进正常列表、不能编辑切换；本页照 ProvidersPage 同款布局）。
+    property var _unreadable: []
+    property string _unreadableError: ""
+    property bool _unreadableLoading: false   // 防连点重复请求（上游 deletion.isPending 同语义）
+
+    // ---- 未纳管发现（scan_unmanaged_mcp_servers，Phase 6）----
+    // 后端 services/mcp.rs:24-37：McpDiscoveryResult{ servers: UnmanagedMcpServer[],
+    // failed_apps: Vec<String> }，两结构体均 #[serde(rename_all="camelCase")] →
+    // JSON 键为 servers / failedApps；条目 { id, apps: string[] }（连接定义与凭据
+    // 不出后端，只有名字与发现它的应用）。
+    property var _discovered: null        // {servers:[], failedApps:[]} | null
+    property bool _scanning: false
+    property string _scanError: ""
+    property var _dismissedIds: []        // 用户点「忽略」的条目 id（上游 dismissedDiscovery 同语义）
+    // ---- 连通性检查（start_mcp_connectivity_checks，V1.1 Channel→事件通道）----
+    // 上游 lib/api/mcp.ts:26-37 startConnectivityChecks(serverIds, onResult) → batchId；
+    // 每条结果 McpConnectivityResult{ serverId, status: "connected"|"authRequired"|"failed" }
+    // （mcp.ts:16-20）。UI 语义 hooks/useMcpConnectivity.ts:28-90：页面本地、只由用户触发、
+    // 无轮询无重试；发出前把所有目标置 "checking"，收到结果按 generation 过滤后落定，
+    // "failed" 映射为 "disconnected"（useMcpConnectivity.ts:79-81）。
+    property var _connectStates: ({})      // serverId -> unchecked|checking|connected|authRequired|disconnected
+    property string _batchId: ""
+    property bool _checking: false
+    property var _offConnChunk: null
+    property var _offConnDone: null
+    property var _offConnErr: null
+    property int _connGeneration: 0
+
+    readonly property var _appTabs: ["claude", "codex", "gemini"]
+    readonly property var _notify: Components.Toast {}
+
+    // ==================== Functions ====================
+    // 只检查「在当前 tab 启用」的服务器（上游 isEnabled：apps[任一 mcp 应用]；
+    // 本页以当前 tab 为过滤口径，与列表展示一致）。
+    // 照上游 useMcpConnectivity：新批次前先取消仍在跑的旧批（checkAll → cancelAll，
+    // :104-107），卸载时也取消（useEffect(() => cancelAll, …)，:42）。
+    // cancel 语义（:84-92）：把未出结果的 id 置回 unchecked，再调
+    // cancel_mcp_connectivity_checks { batchId }（mcp.ts:38-42，返回 null，无事件）。
+    function checkConnectivity() {
+        _cancelRunningChecks()
+        var ids = _serverIds().filter(function (id) { return _enabledFor(id) })
+        if (ids.length === 0) return
+        _connGeneration += 1
+        var gen = _connGeneration
+        var next = JSON.parse(JSON.stringify(_connectStates))
+        ids.forEach(function (id) { next[id] = "checking" })
+        _connectStates = next
+        _checking = true
+
+        Api.invoke("start_mcp_connectivity_checks", { serverIds: ids }).then(function (resp) {
+            _batchId = (resp && resp.requestId !== undefined) ? String(resp.requestId)
+                                                              : String(gen)
+            _offConnChunk = Api.onEvent("start_mcp_connectivity_checks:chunk", function (payload) {
+                if (!payload || String(payload.requestId) !== _batchId) return
+                // 键名 serverId/status 照 mcp.ts:17-19
+                var sid = payload.serverId
+                var st = (payload.status === "failed") ? "disconnected" : payload.status
+                var merged = JSON.parse(JSON.stringify(control._connectStates))
+                merged[sid] = st
+                control._connectStates = merged
+            })
+            _offConnDone = Api.onEvent("start_mcp_connectivity_checks:done", function (payload) {
+                if (!payload || String(payload.requestId) !== _batchId) return
+                // backend 契约：收齐 serverIds 条数或 total==0 都必发 :done{requestId,received}
+                // （host/mod.rs:2118-2127 / :2140-2146）。received < 已提交 ids 时把仍停在
+                // checking 的置回 unchecked——它们的结果不会再来了，留在"检查中…"会骗人。
+                var received = (typeof payload.received === "number") ? payload.received : ids.length
+                if (received < ids.length) {
+                    var merged = JSON.parse(JSON.stringify(control._connectStates))
+                    for (var k in merged) {
+                        if (merged[k] === "checking") merged[k] = "unchecked"
+                    }
+                    control._connectStates = merged
+                }
+                control._teardownConnectivity()   // _checking=false，按钮恢复可用
+            })
+            _offConnErr = Api.onEvent("start_mcp_connectivity_checks:error", function (payload) {
+                if (!payload || String(payload.requestId) !== _batchId) return
+                var msg = payload.message !== undefined ? payload.message : "连通性检查失败"
+                var merged2 = JSON.parse(JSON.stringify(control._connectStates))
+                ids.forEach(function (id) { if (merged2[id] === "checking") merged2[id] = "disconnected" })
+                control._connectStates = merged2
+                control._teardownConnectivity()
+                control._notify.show("start_mcp_connectivity_checks", msg, "error")
+            })
+        }).catch(function (error) {
+            _checking = false
+            _notify.show("start_mcp_connectivity_checks", _errorText(error), "error")
+        })
+    }
+
+    // 取消仍在进行的一批：未落定的置回 unchecked 并发取消命令（上游 :84-92 同序）
+    function _cancelRunningChecks() {
+        if (!_checking || _batchId === "") return
+        var merged = JSON.parse(JSON.stringify(_connectStates))
+        for (var k in merged) {
+            if (merged[k] === "checking") merged[k] = "unchecked"
+        }
+        _connectStates = merged
+        var batchId = _batchId
+        Api.invoke("cancel_mcp_connectivity_checks", { batchId: batchId })
+            .catch(function () { /* 取消失败不影响界面 */ })
+        _teardownConnectivity()
+    }
+
+    function _teardownConnectivity() {
+        _checking = false
+        if (_offConnChunk) { _offConnChunk(); _offConnChunk = null }
+        if (_offConnDone) { _offConnDone(); _offConnDone = null }
+        if (_offConnErr) { _offConnErr(); _offConnErr = null }
+    }
+
+    function _errorText(error) {
+        return String(error && error.message ? error.message : error)
+    }
+
+    function load() {
+        _loading = true
+        Api.invoke("get_mcp_servers").then(function (result) {
+            _serversMap = (result && typeof result === "object") ? result : {}
+            _loading = false
+            // 上游 useMcpDiscovery 在列表就绪后才拉发现（!isLoading && !isError）。
+            scanUnmanaged()
+        }).catch(function (error) {
+            _loading = false
+            _notify.show("get_mcp_servers", _errorText(error), "error")
+        })
+        // 不可读条目与列表并行取（上游 UnreadableEntriesNotice 独立 useQuery；
+        // ProvidersPage.qml:169-170 同款「失败不打挂整页」：reject → 空数组＋错误行）。
+        Api.invoke("get_unreadable_mcp_servers").then(function (list) {
+            control._unreadable = Array.isArray(list) ? list : []
+            control._unreadableError = ""
+        }).catch(function (error) {
+            control._unreadable = []
+            control._unreadableError = _errorText(error)
+        })
+    }
+
+    function _enabledFor(serverId) {
+        var server = _serversMap ? _serversMap[serverId] : null
+        return !!(server && server.apps && server.apps[control._appFilter])
+    }
+
+    // ==================== V1.3 M 批 G1：不可读条目 ====================
+    // 删除走与可读行同一条 delete_mcp_server（上游 services/mcp.rs:326-330：
+    // delete_server 先查不可读行，命中即删库行返回 true，不碰 live 配置）。
+    function deleteUnreadable(entryId) {
+        Api.invoke("delete_mcp_server", { id: entryId }).then(function () {
+            loadUnreadable()
+        }).catch(function (error) {
+            _notify.show("delete_mcp_server", _errorText(error), "error")
+        })
+    }
+
+    function loadUnreadable() {
+        if (_unreadableLoading) return
+        _unreadableLoading = true
+        Api.invoke("get_unreadable_mcp_servers").then(function (list) {
+            control._unreadableLoading = false
+            control._unreadable = Array.isArray(list) ? list : []
+            control._unreadableError = ""
+        }).catch(function (error) {
+            control._unreadableLoading = false
+            control._unreadable = []
+            control._unreadableError = _errorText(error)
+        })
+    }
+
+    // ==================== V1.3 M 批 G2/G3：搜索与批量作用域 ====================
+    // getMcpSearchText 的白名单照抄上游 UnifiedMcpPanel.tsx:67-90：显式排除
+    // env 与 headers（凭据不进搜索文本）；非字符串值丢弃，拼接后转小写。
+    function mcpSearchText(id, server) {
+        var s = server || {}
+        var spec = s.server || {}
+        var values = [
+            String(id), s.id, s.name, s.description,
+            (Array.isArray(s.tags) ? s.tags : []).join("\n"),
+            spec.type, spec.command,
+            (Array.isArray(spec.args) ? spec.args : []).join("\n"),
+            spec.cwd, spec.url, s.homepage, s.docs, s.source
+        ]
+        return values.filter(function (v) { return typeof v === "string" })
+                     .join("\n").toLowerCase()
+    }
+
+    readonly property string _searchNorm: _searchQuery.trim().toLowerCase()
+
+    // 过滤后的可见 id 列表（上游 filteredServerEntries :272-279，includes 子串匹配）。
+    readonly property var _visibleIds: _filterBySearch(_serverIds())
+
+    function _filterBySearch(ids) {
+        if (!_searchNorm) return ids
+        var out = []
+        for (var i = 0; i < ids.length; ++i) {
+            if (mcpSearchText(ids[i], _serversMap ? _serversMap[ids[i]] : null)
+                    .indexOf(_searchNorm) >= 0)
+                out.push(ids[i])
+        }
+        return out
+    }
+
+    // resolveBulkScope（AppMatrix.tsx:33-42）：有搜索词时批量只作用于可见行，
+    // 无搜索词作用于全部。上游 kind:"search"|"filter"|null 用于 toast 文案区分；
+    // 本端 bulk toast 只有 common.bulkToggleFailed 一个键（无 scope 变体），故 kind
+    // 仅决定目标集，不进文案——与上游 appMatrix.toast.enabled/disabled 用 count 的做法一致。
+    function _bulkTargets() {
+        return _searchNorm ? _visibleIds : _serverIds()
+    }
+
+    function toggleServer(serverId, enabled) {
+        Api.invoke("toggle_mcp_app", { serverId: serverId, app: control._appFilter, enabled: enabled })
+            .then(function () { load() })
+            .catch(function (error) {
+                _notify.show("toggle_mcp_app", _errorText(error), "error")
+                load()
+            })
+    }
+
+    function deleteServer(serverId) {
+        Api.invoke("delete_mcp_server", { id: serverId }).then(function () { load() })
+            .catch(function (error) {
+                _notify.show("delete_mcp_server", _errorText(error), "error")
+            })
+    }
+
+    function saveDraft(draft) {
+        Api.invoke("upsert_mcp_server", { server: draft }).then(function () {
+            _notify.show(Theme.I18n.tr("mcp.msg.saved", "已保存"), "", "success")
+            load()
+        }).catch(function (error) {
+            _notify.show(Theme.I18n.tr("mcp.error.saveFailed", "保存失败"), _errorText(error), "error")
+        })
+    }
+
+    // 「从应用导入」：上游 UnifiedMcpPanel.handleImport(ids?) 的无勾选路径——
+    // invoke("import_mcp_from_apps", {})（后端 ImportMcpFromAppsArgs.ids 为
+    // Option<Vec<String>>，缺省即全部）。返回 number=导入条数；随后刷新列表并
+    // 按 mcp.unifiedPanel.importSuccess（{{count}} 插值）提示。后端 best-effort：
+    // reject 时错误仍进 Toast，列表照常刷新（部分应用可能已入库）。
+    function importAll() {
+        Api.invoke("import_mcp_from_apps", {}).then(function (count) {
+            load()
+            _notify.show(Theme.I18n.fmt("mcp.unifiedPanel.importSuccess", { count: Number(count) || 0 }),
+                         "", "success")
+        }).catch(function (error) {
+            load()
+            _notify.show("import_mcp_from_apps", _errorText(error), "error")
+        })
+    }
+
+    // 全部启用/禁用：逐服务器发 toggle_mcp_app（与上游 AppMatrix 逐格写一致语义），
+    // 计数到零后统一 load；有失败按 common.bulkToggleFailed 文案提示。
+    // G3：目标集走 _bulkTargets()——有搜索词时只作用于可见行（上游 handleBulk
+    // targets = scope.rows.filter，UnifiedMcpPanel.tsx:474-480），且跳过已是目标态的行
+    // （Boolean(server.apps[app]) !== enabled 过滤，:478-479）——空集直接不发命令。
+    function setAllEnabled(enabled) {
+        if (!_serversMap) return
+        var ids = _bulkTargets().filter(function (id) {
+            return _enabledFor(id) !== enabled
+        })
+        if (ids.length === 0) return
+        _bulkPending = ids.length
+        _bulkFailed = 0
+        for (var i = 0; i < ids.length; ++i)
+            Api.invoke("toggle_mcp_app", { serverId: ids[i], app: control._appFilter, enabled: enabled })
+                .then(function () { _bulkSettle() })
+                .catch(function (error) {
+                    _bulkFailed += 1
+                    _notify.show("toggle_mcp_app", _errorText(error), "warning")
+                    _bulkSettle()
+                })
+    }
+
+    function _bulkSettle() {
+        _bulkPending -= 1
+        if (_bulkPending > 0) return
+        load()
+        if (_bulkFailed > 0)
+            _notify.show(Theme.I18n.tr("common.error", "错误"),
+                         Theme.I18n.fmt("common.bulkToggleFailed", { count: _bulkFailed }),
+                         "warning")
+    }
+
+    // 「按这里的开关重写各应用配置」（上游 UnifiedMcpPanel.handleResyncAll :441-471，
+    // MoreHorizontal 菜单项 :710-717；本端无下拉菜单，按既有工具行惯例平铺）。
+    // invoke("resync_mcp_to_apps", { apps: null })——缺省＝全部受管应用（mcp.ts:95-96、
+    // 后端 services/mcp.rs:683 空列表也回全部）。逐应用返回
+    // McpAppSyncOutcome{ app, ok, error? }（mcp.ts:101-105 / backend mod.rs:2227-2239，
+    // camelCase，成功项无 error 键）。完成提示（对齐上游）：全成 → toast.success
+    // mcpPage.toast.resynced{count=outcomes.length}；部分失败 → toast.warning
+    // mcpPage.toast.resyncPartial{count=失败数, apps=失败应用名以 listSeparator 连接}；
+    // 整批 reject → toast.error common.error＋错误原文（上游 :466-468）。
+    // 完成后刷新列表（上游 onSettled invalidate ["mcp","all"]，useMcp.ts:134-135）。
+    property bool _resyncing: false
+
+    // 上游 applyResyncOutcomes 用 APP_DISPLAY_NAME 把 AppId 转显示名
+    // （UnifiedMcpPanel.tsx:455-458；未知 id 原样）。子集照 AppGlyph.tsx:7-27。
+    readonly property var _appDisplayNames: ({
+        claude: "Claude Code", "claude-desktop": "Claude Desktop", codex: "Codex",
+        gemini: "Gemini CLI", grokbuild: "Grok Build", opencode: "OpenCode",
+        openclaw: "OpenClaw", hermes: "Hermes", pi: "Pi", mcode: "MiniMax Code",
+        kimi: "Kimi Code", dsh: "DeepSeek Harness", qoder: "Qoder CLI",
+        agy: "Antigravity", omp: "Oh My Pi", copilot: "GitHub Copilot CLI",
+        workbuddy: "WorkBuddy", codebuddy: "CodeBuddy CLI", zcode: "ZCode"
+    })
+
+    function _appName(app) {
+        return _appDisplayNames[app] !== undefined ? _appDisplayNames[app] : String(app)
+    }
+
+    function resyncToApps() {
+        if (_resyncing) return
+        _resyncing = true
+        Api.invoke("resync_mcp_to_apps", { apps: null }).then(function (outcomes) {
+            _resyncing = false
+            load()
+            var list = Array.isArray(outcomes) ? outcomes : []
+            var failed = list.filter(function (o) { return !o.ok })
+            if (failed.length === 0) {
+                _notify.show(Theme.I18n.fmt("mcpPage.toast.resynced",
+                                             { count: list.length }), "", "success")
+            } else {
+                _notify.show(Theme.I18n.fmt("mcpPage.toast.resyncPartial",
+                                            { count: failed.length,
+                                              apps: failed.map(function (o) { return control._appName(o.app) })
+                                                       .join(Theme.I18n.tr("mcpPage.listSeparator", "、")) }),
+                             "", "warning")
+            }
+        }).catch(function (error) {
+            _resyncing = false
+            load()
+            _notify.show(Theme.I18n.tr("common.error", "错误"), _errorText(error), "error")
+        })
+    }
+
+    function serverSummary(server) {
+        var spec = (server && server.server) || {}
+        if (spec.url) return String(spec.url)
+        var args = (spec.args || []).join(" ")
+        return ((spec.command || "") + (args !== "" ? " " + args : "")).trim()
+    }
+
+    // ==================== V1.3 G6：文档链接 ====================
+    // hasDocs/取值链都在 presets.js（出处见其头注释）。openExternal 走 open_external
+    // （reg_sync host/mod.rs:1710；SkillsPage.openRepoUrl :393-397 同款惯例——上游
+    // 只 console.error，本端页面惯例失败必可见，用 warning toast）。
+    function hasDocsFor(serverId) {
+        return McpPresets.hasDocs(serverId, _serversMap ? _serversMap[serverId] : null)
+    }
+
+    function openDocs(serverId) {
+        var url = McpPresets.docsUrlOf(serverId, _serversMap ? _serversMap[serverId] : null)
+        if (url === "") return
+        Api.invoke("open_external", { url: url }).catch(function (error) {
+            _notify.show("open_external", _errorText(error), "warning")
+        })
+    }
+
+    // ==================== 未纳管发现（Phase 6） ====================
+    // 上游 useMcp.ts:18-26 useMcpDiscovery：只在 MCP 页挂载时拉一次、staleTime 30s、
+    // retry:false、列表加载成功后才查（UnifiedMcpPanel.tsx:200）。此处等价实现：
+    // load() 成功后自动扫一次，工具行「扫描本机」按钮可手动重扫（= 上游 retry）。
+    function scanUnmanaged() {
+        control._scanning = true
+        control._scanError = ""
+        Api.invoke("scan_unmanaged_mcp_servers").then(function (result) {
+            control._discovered = (result && typeof result === "object")
+                ? { servers: result.servers || [], failedApps: result.failedApps || [] }
+                : { servers: [], failedApps: [] }
+            control._scanning = false
+        }).catch(function (error) {
+            control._discovered = null
+            control._scanError = _errorText(error)
+            control._scanning = false
+        })
+    }
+
+    // 可展示的未纳管条目：排除已点「忽略」且集合未变的（上游 showDiscovery/dismissedDiscovery）。
+    readonly property var _visibleDiscovered: _filterDismissed(
+        _discovered ? (_discovered.servers || []) : [])
+
+    function _filterDismissed(servers) {
+        var out = []
+        for (var i = 0; i < servers.length; ++i) {
+            var s = servers[i]
+            if (!s || !s.id) continue
+            if (_dismissedIds.indexOf(s.id) >= 0) continue
+            out.push(s)
+        }
+        return out
+    }
+
+    function dismissDiscovery() {
+        var ids = []
+        var list = _discovered ? (_discovered.servers || []) : []
+        for (var i = 0; i < list.length; ++i)
+            if (list[i] && list[i].id) ids.push(list[i].id)
+        _dismissedIds = ids
+    }
+
+    // 勾选导入：上游 McpDiscoveryImportDialog onImport(ids) → handleImport(ids)
+    // → invoke("import_mcp_from_apps", { ids })（只导入勾选的名字，mcp.ts:86-89）。
+    function importSelected(ids) {
+        Api.invoke("import_mcp_from_apps", { ids: ids }).then(function (count) {
+            load()
+            scanUnmanaged()
+            _notify.show(Theme.I18n.fmt("mcp.unifiedPanel.importSuccess", { count: Number(count) || 0 }),
+                         "", "success")
+        }).catch(function (error) {
+            _notify.show("import_mcp_from_apps", _errorText(error), "error")
+        })
+    }
+
+    function _serverIds() {
+        if (!_serversMap) return []
+        return Object.keys(_serversMap)
+    }
+
+    // ==================== Content 内容 ====================
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        // ---- 工具行：app tab + 全部启停 + 新增 ----
+        // ui-verify 实测：1200 宽窗口下行尾按钮（重同步）被右缘裁切。改为 Flow 换行
+        // （仓内先例 AppsPage.qml:260、SettingsPage.qml:1592）。选换行而不把按钮挪到
+        // 搜索行：挪动会改按钮的视觉位置与分组语义（它属工具动作、不属搜索），而 Flow
+        // 在宽度够时与单行完全一致，只在不够时折行——改动最小且宽窗口零视觉变化。
+        Flow {
+            id: toolRow
+            width: parent ? parent.width : 0
+            // Layout.margins 只对 Layout 子项生效（原先在 RowLayout 里用的是它）；
+            // Flow 不吃 Layout 附件属性，故改普通边距＋topPadding。
+            leftPadding: Theme.Constants.contentPadding
+            rightPadding: Theme.Constants.contentPadding
+            topPadding: Theme.Constants.contentPadding
+            spacing: Theme.Constants.spacing.m
+
+            Fluent.SegmentedControl {
+                items: [
+                    Theme.I18n.tr("mcp.unifiedPanel.apps.claude", "Claude"),
+                    Theme.I18n.tr("mcp.unifiedPanel.apps.codex", "Codex"),
+                    Theme.I18n.tr("mcp.unifiedPanel.apps.gemini", "Gemini")
+                ]
+                currentIndex: Math.max(0, control._appTabs.indexOf(control._appFilter))
+                onItemClicked: function (index) {
+                    control._appFilter = control._appTabs[index]
+                }
+            }
+
+            // 原 `Item { Layout.fillWidth: true }` 撑开器在 Flow 里无效（Flow 不做
+            // fillWidth 分配），删掉——按钮改为左起紧凑排列、放不下自然折行。
+
+            Components.LoadingIndicator {
+                visible: control._loading
+                running: control._loading
+            }
+
+            Components.AppButton {
+                text: Theme.I18n.tr("common.enableAllForApp", "全部启用").replace("{{app}}", control._appFilter)
+                onClicked: control.setAllEnabled(true)
+            }
+            Components.AppButton {
+                text: Theme.I18n.tr("common.disableAllForApp", "全部停用").replace("{{app}}", control._appFilter)
+                onClicked: control.setAllEnabled(false)
+            }
+            Components.AppButton {
+                text: Theme.I18n.tr("mcp.import", "导入")
+                toolTipText: Theme.I18n.tr("mcp.unifiedPanel.importSuccess", "")
+                onClicked: control.importAll()
+            }
+            // 手动重扫未纳管（= 上游 discovery.retry「重新检查」）
+            Components.AppButton {
+                text: Theme.I18n.tr("mcpPage.discovery.retry", "重新检查")
+                enabled: !control._scanning
+                onClicked: control.scanUnmanaged()
+            }
+            // 「按这里的开关重写各应用配置」（上游 MoreHorizontal 菜单项，平铺为按钮；
+            // 上游 disabled={controlsDisabled}＝写入在途时禁点）
+            Components.AppButton {
+                text: Theme.I18n.tr("mcpPage.resync", "")
+                toolTipText: Theme.I18n.tr("mcpPage.resync", "")
+                enabled: !_resyncing && !!_serversMap
+                onClicked: control.resyncToApps()
+            }
+            // 连通性检查（上游 UnifiedMcpPanel.tsx:671-675 checkConnectivity 按钮）
+            Components.AppButton {
+                text: Theme.I18n.tr("mcpPage.checkConnectivity", "检查连通性")
+                enabled: !control._checking && !control._loading
+                onClicked: control.checkConnectivity()
+            }
+            Components.AppButton {
+                primary: true
+                text: Theme.I18n.tr("mcp.addServer", "新增 MCP")
+                icon: Fluent.Enums.iconPath + "Add.svg"
+                onClicked: formDialog.openFor({})
+            }
+        }
+
+        // ---- V1.3 M 批 G2：搜索行（上游 MatrixSearch＋计数，UnifiedMcpPanel.tsx:739-760）----
+        // 有命中时显示「找到 N 个」（appMatrix.found）与「已显示 N／共 M」（countFiltered）；
+        // 无搜索词时只显示总数（mcpPage.count）。上游把搜索框放工具行；本端工具行已满，
+        // 单独一行放在其下——与上游同区（列表上方）不同行。
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
+            spacing: Theme.Constants.spacing.m
+
+            Fluent.LineEdit {
+                id: searchField
+                Layout.preferredWidth: 320
+                inputType: Fluent.Enums.input.type_search
+                placeholderText: Theme.I18n.tr("mcpPage.searchPlaceholder", "搜索名称、命令或地址")
+                onTextEdited: control._searchQuery = text
+            }
+
+            Components.AppButton {
+                visible: control._searchNorm !== ""
+                text: Theme.I18n.tr("common.clear", "清除")
+                onClicked: {
+                    searchField.text = ""
+                    control._searchQuery = ""
+                }
+            }
+
+            Fluent.Label {
+                visible: control._searchNorm !== "" && control._loading
+                type: Fluent.Enums.label.type_caption
+                color: Fluent.Enums.textColor.secondary
+                text: Theme.I18n.fmt("appMatrix.found", { count: control._visibleIds.length })
+            }
+            Fluent.Label {
+                visible: !control._loading
+                type: Fluent.Enums.label.type_caption
+                color: Fluent.Enums.textColor.secondary
+                // 上游计数逻辑（:753-760）：有搜索词→countFiltered{shown,count}；无→count。
+                text: control._searchNorm !== ""
+                      ? Theme.I18n.fmt("mcpPage.countFiltered",
+                          { shown: control._visibleIds.length,
+                            count: control._serverIds().length })
+                      : Theme.I18n.fmt("mcpPage.count", { count: control._serverIds().length })
+            }
+        }
+
+        // ---- V1.3 M 批 G1：不可读条目提示条（上游 UnreadableEntriesNotice.tsx:28-70，
+        // 布局照 ProvidersPage.qml:279-341 同款）----
+        // danger 色逐条列出 {id,name,error}；只能删除（delete_mcp_server 同一路径），
+        // 不进正常列表、不能编辑切换。空集不占位。
+        Repeater {
+            model: control._unreadable
+
+            // PKG-mcp：手拼警示框（radius＋error 描边＋两段着色 Label）→
+            // Components.AppErrorNotice，处置与 ProvidersPage 不可读条目同款。
+            // 标题句进 message、说明＋serde 原文（entry.error）进 detail；删除按钮
+            // 留在共用件外部的动作行（原本就是同行兄弟，收进去会改排布）。
+            delegate: ColumnLayout {
+                id: unreadRow
+                required property int index
+                required property var modelData
+
+                readonly property var entry: control._unreadable[index] || {}
+                readonly property string displayName: (entry.name || entry.id)
+
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.Constants.contentPadding
+                Layout.rightMargin: Theme.Constants.contentPadding
+                spacing: Theme.Constants.spacing.s
+
+                Components.AppErrorNotice {
+                    Layout.fillWidth: true
+                    message: Theme.I18n.fmt("unreadableEntry.title", { name: unreadRow.displayName })
+                    detail: Theme.I18n.tr("unreadableEntry.hint", "")
+                            + " " + (unreadRow.entry.error || "")
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.Constants.spacing.m
+
+                    Item { Layout.fillWidth: true }
+
+                    Components.AppButton {
+                            text: Theme.I18n.tr("common.delete", "删除")
+                            enabled: !control._unreadableLoading
+                            // 上游同款确认对话框（UnreadableEntriesNotice.tsx:82-95：
+                            // confirmTitle/confirmMessage{name}＋confirm 才发删除）。
+                            onClicked: unreadDeleteConfirm.open()
+                        }
+
+                    Components.ConfirmDialog {
+                        id: unreadDeleteConfirm
+                        message: Theme.I18n.fmt("unreadableEntry.confirmMessage",
+                                                { name: unreadRow.displayName })
+                        confirmText: Theme.I18n.tr("common.delete", "删除")
+                        level: Fluent.Enums.statusLevel.error
+                        onConfirmed: control.deleteUnreadable(unreadRow.entry.id)
+                    }
+                }
+            }
+        }
+        // 不可读集合取失败提示（ProvidersPage 同款降级：错误行进提示条不打挂整页）
+        // PKG-mcp：手拼 error 色 Label → AppErrorNotice（文案逐字不变；原本无重试 ⇒ 不传 retryText）
+        Components.AppErrorNotice {
+            visible: control._unreadableError !== ""
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
+            message: Theme.I18n.tr("common.error", "错误") + ": " + control._unreadableError
+        }
+
+        // ---- 未纳管发现横幅（上游 NoticeSlot/Notice，UnifiedMcpPanel.tsx:768-800）----
+        // 有未纳管条目 → 「本机有 N 个 …尚未纳入」+ 查看并导入 / 忽略；
+        // 扫描失败或部分应用读失败 → mcpPage.discovery.failed / .partial + 重新检查。
+        // PKG-mcp：发现横幅手拼 Rectangle(getBgColor attention/error 双级) →
+        // Components.AppErrorNotice。**可见性三条件逐字保留**；severity 按原底色语义
+        // 动态取 error／attention（原 color 三元式的等价映射，底色 API 同源
+        // StatusLevel.getBgColor）。
+        // ⚠ 指挥官裁定（2026-12-25）：**四段说明全部常驻可见**——首版把三段折进
+        // detail（Expander 默认折叠）使默认可见文字变少，属可感知变化，红线 22 不批。
+        // 改为四段以 "\n" 拼接进 message；InfoBar 的 contentLabel 是
+        // wrapMode: Text.Wrap（InfoBarContent.qml:173）⇒ 换行显示不裁字。
+        // 不给共用件加 detailExpanded 参数。三个动作按钮留在共用件外的动作行。
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
+            visible: control._visibleDiscovered.length > 0 || control._scanError !== ""
+                     || (control._discovered && (control._discovered.failedApps || []).length > 0)
+            spacing: Theme.Constants.spacing.xs
+
+            Components.AppErrorNotice {
+                Layout.fillWidth: true
+                severity: control._scanError !== "" ? "error" : "attention"
+                // 四段说明按原可见性分支拼接为单一常驻文本（各段的 visible 条件
+                // 逐字对应原来的四个 Label）：
+                //   scanError≠""      → failed ＋ 原因原文（原第 1 段）
+                //   partial 非空      → partial（原第 2 段）
+                //   有未纳管条目      → available（原第 3 段）
+                //   scanError==""     → readOnly（原第 4 段）
+                message: {
+                    var parts = [];
+                    if (control._scanError !== "")
+                        parts.push(Theme.I18n.tr("mcpPage.discovery.failed",
+                                                 "检查本机 MCP 配置失败。")
+                                   + " " + control._scanError);
+                    if (control._scanError === "" && control._discovered
+                        && (control._discovered.failedApps || []).length > 0)
+                        parts.push(Theme.I18n.fmt("mcpPage.discovery.partial", {
+                            // 访问安全写法：QML 求值器会先算绑定再判 visible，
+                            // _discovered === null 时不能直接取 .failedApps
+                            // （route-smoke 实测 TypeError）——沿用原注释所述防护。
+                            apps: ((control._discovered && control._discovered.failedApps) || []).join(
+                                Theme.I18n.tr("mcpPage.listSeparator", "、"))
+                        }));
+                    if (control._scanError === "" && control._visibleDiscovered.length > 0)
+                        parts.push(Theme.I18n.fmt("mcpPage.discovery.available",
+                            { count: control._visibleDiscovered.length }));
+                    if (control._scanError === "")
+                        parts.push(Theme.I18n.tr("mcpPage.discovery.readOnly",
+                            "发现过程只读取应用的用户级配置，点击导入后才会加入管理。"));
+                    return parts.join("\n");
+                }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: Theme.Constants.spacing.s
+
+                    Components.AppButton {
+                        visible: control._scanError !== ""
+                        text: Theme.I18n.tr("mcpPage.discovery.retry", "重新检查")
+                        enabled: !control._scanning
+                        onClicked: control.scanUnmanaged()
+                    }
+                    Components.AppButton {
+                        visible: control._visibleDiscovered.length > 0
+                        primary: true
+                        text: Theme.I18n.tr("mcpPage.discovery.review", "查看并导入")
+                        enabled: !control._scanning
+                        onClicked: discoveryDialog.openFor(control._visibleDiscovered)
+                    }
+                Components.AppButton {
+                    visible: control._visibleDiscovered.length > 0
+                    text: Theme.I18n.tr("mcpPage.discovery.ignore", "忽略")
+                    onClicked: control.dismissDiscovery()
+                }
+            }
+        }
+
+        // ---- 列表 / 空态 ----
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            Components.EmptyState {
+                // 搜索零命中也走空态（上游 filteredServerEntries.length===0 → 空态提示）。
+                visible: !control._loading && control._serverIds().length > 0
+                         && control._visibleIds.length === 0
+                         && control._searchNorm !== ""
+                anchors.centerIn: parent
+                title: Theme.I18n.fmt("mcpPage.noMatch", { query: control._searchQuery })
+                icon: "Search"
+            }
+
+            Components.EmptyState {
+                visible: !control._loading && control._serverIds().length === 0
+                anchors.centerIn: parent
+                title: Theme.I18n.tr("mcp.emptyDescription", "点击右上角按钮添加第一个 MCP 服务器")
+                icon: "Server"
+            }
+
+            ListView {
+                id: serverList
+                // G2：列表只展示搜索命中的行；计数已由上方「已显示 N／共 M」交代。
+                visible: control._visibleIds.length > 0
+                anchors.fill: parent
+                anchors.margins: Theme.Constants.contentPadding
+                spacing: Theme.Constants.spacing.s
+                clip: true
+                model: control._visibleIds
+
+                // PKG-mcp：卡片三件套（radius.card／cardColor／border＋手算 height）
+                // → Components.AppCard。color/border 经 Card alias 直转 ⇒ 视觉不变；
+                // height 沿用原公式（rowColumn.implicitHeight＋spacing.l*2）。
+                delegate: Components.AppCard {
+                    required property var modelData
+                    readonly property var server: control._serversMap[modelData] || {}
+                    width: ListView.view.width
+                    height: rowColumn.implicitHeight + Theme.Constants.spacing.l * 2
+                    color: Fluent.Enums.cardColor
+                    border.width: Fluent.Enums.border.thin
+                    border.color: Fluent.Enums.borderColor
+
+                    ColumnLayout {
+                        id: rowColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: Theme.Constants.spacing.l
+                        anchors.rightMargin: Theme.Constants.spacing.l
+                        spacing: Theme.Constants.spacing.xs
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.Constants.spacing.m
+
+                            // 启停开关：apps[当前 tab 应用]；文案对齐 mcp.msg.enabled/disabled。
+                            Fluent.Toggle {
+                                objectName: "mcpRowToggle"
+                                checked: control._enabledFor(modelData)
+                                onToggled: function (isChecked) {
+                                    control.toggleServer(modelData, isChecked)
+                                    control._notify.show(isChecked
+                                        ? Theme.I18n.tr("mcp.msg.enabled", "已启用")
+                                        : Theme.I18n.tr("mcp.msg.disabled", "已禁用"), "", "info")
+                                }
+                            }
+
+                            Fluent.Label {
+                                type: Fluent.Enums.label.type_body_strong
+                                color: Fluent.Enums.textColor.primary
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: 480
+                                text: (server.name || modelData)
+                                      + (server.description ? " · " + server.description : "")
+                            }
+                            Item { Layout.fillWidth: true }
+
+                            Components.AppButton {
+                                style: Fluent.Enums.button.style_transparent
+                                icon: Fluent.Enums.iconPath + "Edit.svg"
+                                toolTipText: Theme.I18n.tr("mcp.editServer", "编辑 MCP")
+                                onClicked: formDialog.openFor(server)
+                            }
+                            // 「打开文档」（G6）：上游在同一条 MoreHorizontal 菜单里
+                            // （hasDocs 门控的 DropdownMenuItem，UnifiedMcpPanel.tsx:1001-1005
+                            // ＋:1185-1193）；本端无下拉组件→平铺为行内图标按钮（与本页
+                            // 重同步按钮同一处理惯例）。Globe 图标照 SkillRepoDialog:367。
+                            Components.AppButton {
+                                visible: control.hasDocsFor(modelData)
+                                style: Fluent.Enums.button.style_transparent
+                                icon: Fluent.Enums.iconPath + "Globe.svg"
+                                toolTipText: Theme.I18n.tr("mcpPage.openDocs", "打开文档")
+                                onClicked: control.openDocs(modelData)
+                            }
+                            Components.ConfirmDialog {
+                                id: deleteConfirm
+                                message: Theme.I18n.fmt("mcp.confirm.deleteMessage", { id: modelData })
+                                confirmText: Theme.I18n.common.delete
+                                level: Fluent.Enums.statusLevel.error
+                                onConfirmed: control.deleteServer(modelData)
+                            }
+                            Components.AppButton {
+                                style: Fluent.Enums.button.style_transparent
+                                icon: Fluent.Enums.iconPath + "Delete.svg"
+                                toolTipText: Theme.I18n.tr("mcp.error.deleteFailed", "删除")
+                                onClicked: deleteConfirm.open()
+                            }
+                        }
+
+                        // 连通性结果行（useMcpConnectivity 的五态 → 中文文案）
+                        Fluent.Label {
+                            visible: (control._connectStates[modelData] || "") !== ""
+                                     && control._connectStates[modelData] !== "unchecked"
+                            type: Fluent.Enums.label.type_caption
+                            // StateColor 无 success/warning 成员（PrismEnums/StateColor.qml），
+                            // 语义色走 StatusLevel.getColorByLevel（ConfirmDialog 同款用法）
+                            color: (control._connectStates[modelData] === "connected")
+                                   ? Fluent.Enums.statusLevel.getColorByLevel(Fluent.Enums.statusLevel.success)
+                                   : ((control._connectStates[modelData] === "authRequired")
+                                      ? Fluent.Enums.statusLevel.getColorByLevel(Fluent.Enums.statusLevel.warning)
+                                      : Fluent.Enums.textColor.secondary)
+                            Layout.fillWidth: true
+                            text: ({
+                                checking: "检查中…",
+                                connected: "已连通",
+                                authRequired: "需要授权",
+                                disconnected: "连接失败",
+                                unchecked: ""
+                            })[control._connectStates[modelData]] || ""
+                        }
+
+                        Fluent.Label {
+                            visible: control.serverSummary(server) !== ""
+                            type: Fluent.Enums.label.type_caption
+                            color: Fluent.Enums.textColor.secondary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                            text: control.serverSummary(server)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- 新增/编辑表单（窗口级覆盖层）----
+    McpFormDialog {
+        id: formDialog
+        overlayTarget: formDialog.Window.window ? formDialog.Window.window.contentItem : null
+        onSaved: function (draft) { control.saveDraft(draft) }
+    }
+
+    // ---- 未纳管导入勾选对话框（Phase 6）----
+    McpDiscoveryDialog {
+        id: discoveryDialog
+        overlayTarget: discoveryDialog.Window.window
+                       ? discoveryDialog.Window.window.contentItem : null
+        onImported: function (ids) { control.importSelected(ids) }
+    }
+
+    Component.onDestruction: control._cancelRunningChecks()
+
+    Component.onCompleted: {
+        Mock.ensureRegistered(Api)
+        control.load()
+    }
+}

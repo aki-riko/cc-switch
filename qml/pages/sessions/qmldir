@@ -1,0 +1,3 @@
+module PagesSessions
+
+SessionsPage SessionsPage.qml

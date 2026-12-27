@@ -1,0 +1,82 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/copilotConfig.ts",
+  "extractedAt": "2026-12-22T22:02:37.061Z",
+  "extractor": "tools/extract-catalog.mjs",
+  "exportedValues": 17,
+  "entries": {
+   "COPILOT_API_FORMATS": 5,
+   "COPILOT_LEGACY_ENV": 13,
+   "COPILOT_PROVIDER_ID_MAX": 0,
+   "COPILOT_PROVIDER_TYPES": 3,
+   "COPILOT_REASONING_EFFORTS": 7,
+   "COPILOT_WIRE_APIS": 2
+  },
+  "valuesWithFunctionsStripped": []
+ },
+ "COPILOT_API_FORMATS": [
+  {
+   "id": "openai-completions",
+   "label": "OpenAI Chat Completions",
+   "type": "openai",
+   "wireApi": "completions"
+  },
+  {
+   "id": "openai-responses",
+   "label": "OpenAI Responses",
+   "type": "openai",
+   "wireApi": "responses"
+  },
+  {
+   "id": "anthropic",
+   "label": "Anthropic Messages",
+   "type": "anthropic"
+  },
+  {
+   "id": "azure-completions",
+   "label": "Azure OpenAI Chat Completions",
+   "type": "azure",
+   "wireApi": "completions"
+  },
+  {
+   "id": "azure-responses",
+   "label": "Azure OpenAI Responses",
+   "type": "azure",
+   "wireApi": "responses"
+  }
+ ],
+ "COPILOT_LEGACY_ENV": {
+  "baseUrl": "COPILOT_PROVIDER_BASE_URL",
+  "type": "COPILOT_PROVIDER_TYPE",
+  "apiKey": "COPILOT_PROVIDER_API_KEY",
+  "bearerToken": "COPILOT_PROVIDER_BEARER_TOKEN",
+  "wireApi": "COPILOT_PROVIDER_WIRE_API",
+  "transport": "COPILOT_PROVIDER_TRANSPORT",
+  "azureApiVersion": "COPILOT_PROVIDER_AZURE_API_VERSION",
+  "modelId": "COPILOT_PROVIDER_MODEL_ID",
+  "wireModel": "COPILOT_PROVIDER_WIRE_MODEL",
+  "maxPromptTokens": "COPILOT_PROVIDER_MAX_PROMPT_TOKENS",
+  "maxOutputTokens": "COPILOT_PROVIDER_MAX_OUTPUT_TOKENS",
+  "headers": "COPILOT_PROVIDER_HEADERS",
+  "model": "COPILOT_MODEL"
+ },
+ "COPILOT_PROVIDER_ID_MAX": 64,
+ "COPILOT_PROVIDER_TYPES": [
+  "openai",
+  "azure",
+  "anthropic"
+ ],
+ "COPILOT_REASONING_EFFORTS": [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max"
+ ],
+ "COPILOT_WIRE_APIS": [
+  "completions",
+  "responses"
+ ]
+}

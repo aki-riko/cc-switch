@@ -1,0 +1,7 @@
+module PagesSkills
+
+SkillsPage SkillsPage.qml
+SkillInstallDialog SkillInstallDialog.qml
+SkillRestoreDialog SkillRestoreDialog.qml
+SkillRepoDialog SkillRepoDialog.qml
+SkillImportDialog SkillImportDialog.qml

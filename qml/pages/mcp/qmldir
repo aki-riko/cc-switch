@@ -1,0 +1,6 @@
+module PagesMCP
+
+McpPage McpPage.qml
+McpFormDialog McpFormDialog.qml
+McpDiscoveryDialog McpDiscoveryDialog.qml
+

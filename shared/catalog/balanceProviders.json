@@ -1,0 +1,72 @@
+{
+ "_meta": {
+  "source": "cc-switch/src/config/balanceProviders.ts",
+  "extractedAt": "2026-12-22T22:02:36.936Z",
+  "extractor": "tools/extract-catalog.mjs",
+  "exportedValues": 3,
+  "entries": {
+   "BALANCE_PROVIDERS": 7,
+   "detectBalanceProvider": 0,
+   "injectBalanceUsageScript": 0,
+   "BALANCE_PROVIDERS.patternDecoded": 6,
+   "BALANCE_PROVIDERS.patternUndecodable": 1
+  },
+  "valuesWithFunctionsStripped": [],
+  "note": "pattern 由上游 urlHostPattern(host[,path]) 生成（utils/urlHostPattern.ts:7-13）；此处还原为 {urlHostPattern: host正则片段, path?: 路径前缀}，消费端用同一模板重建 RegExp。"
+ },
+ "BALANCE_PROVIDERS": [
+  {
+   "id": "deepseek",
+   "label": "DeepSeek",
+   "pattern": {
+    "urlHostPattern": "api\\.deepseek\\.com"
+   }
+  },
+  {
+   "id": "stepfun",
+   "label": "StepFun",
+   "pattern": {
+    "urlHostPattern": "api\\.stepfun\\.(?:ai|com)"
+   }
+  },
+  {
+   "id": "siliconflow",
+   "label": "SiliconFlow",
+   "pattern": {
+    "urlHostPattern": "api\\.siliconflow\\.(?:cn|com)"
+   }
+  },
+  {
+   "id": "openrouter",
+   "label": "OpenRouter",
+   "pattern": {
+    "urlHostPattern": "openrouter\\.ai"
+   }
+  },
+  {
+   "id": "novita",
+   "label": "Novita AI",
+   "pattern": {
+    "urlHostPattern": "api\\.novita\\.ai"
+   }
+  },
+  {
+   "id": "mimo",
+   "label": "Xiaomi MiMo",
+   "pattern": {
+    "urlHostPattern": "api\\.xiaomimimo\\.com"
+   }
+  },
+  {
+   "id": "88api",
+   "label": "88API",
+   "pattern": {
+    "rawSource": "^\\s*https:\\/\\/(?:[^/?#@]*@)?(?:[\\w-]+\\.)*88api\\.(?:ai|net)\\.?(?::\\d+)?(?=[/?#]|\\s*$)",
+    "note": "非 urlHostPattern 模板，保留原始 source"
+   },
+   "enabledByDefault": true
+  }
+ ],
+ "detectBalanceProvider": "__fn__",
+ "injectBalanceUsageScript": "__fn__"
+}
