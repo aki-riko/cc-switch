@@ -1556,9 +1556,20 @@ Item {
             Layout.fillHeight: true
 
             Column {
+                // ⚠ 这里**不再**加 padding（2026-12-28 修右侧裁切）：
+                // Fluent.ScrollArea 的 contentHolder 已经做了
+                // `x=padding; width=flickable.width-padding*2`
+                // （ScrollAreaDefault.qml:304-306；padding 默认 Enums.spacing.xl，
+                //  ScrollArea.qml:36），即外层已提供留白。本页原先在 Column 上又加
+                // 一层 `padding: Theme.Constants.contentPadding`（Constants.qml:48
+                //  ＝spacing.xxxl），而 48 处子项写 `width: parent.width` ⇒ 子项与
+                // contentHolder 同宽却整体左移了一个 contentPadding，右边界越出
+                // contentHolder（实测见 _scratch/nav-window-spike/raw-out-setw-b6.txt：
+                // 宽档 overCount=100）。留白改由 ScrollArea 一侧承担，与本仓其它页
+                // 一致（ProvidersPage.qml:493-494 用外层 margin、AppsPage/AuthPage/
+                // PromptsPage 不加内层 padding）。
                 width: parent ? parent.width : 0
                 spacing: Theme.Constants.spacing.xxl
-                padding: Theme.Constants.contentPadding
 
                 // 页内大标题已删（用户 2026-12-26 批准「删页内大标题」）：壳的
                 // AppPageHeader 已经写着同一个词（AppShell.qml:570-576，title 来自
@@ -1571,7 +1582,7 @@ Item {
                 // 「加载提示 ＋ 保存」留在原行并靠 fillWidth 占位右推——视觉位置
                 // 与删除前一致，只少了左边那个大标题。
                 RowLayout {
-                    width: parent.width - Theme.Constants.contentPadding * 2
+                    width: parent.width
                     spacing: Theme.Constants.spacing.m
 
                     Item { Layout.fillWidth: true }
