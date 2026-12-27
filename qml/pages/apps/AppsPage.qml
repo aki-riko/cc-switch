@@ -303,7 +303,10 @@ Item {
                         required property int index
                         required property var modelData
 
-                        readonly property var app: page.filtered[index]
+                        // 取 modelData 而非 filtered[index]：filtered 被整体替换时，旧
+                        // delegate 销毁前绑定会先重算，index 越界 ⇒ undefined（同
+                        // SessionsPage 会话行 2026-12-27 的修法）。
+                        readonly property var app: modelData
 
                         width: 300
                         // PKG-apps：手拼 Rectangle(radius/bgMedium/borderLight＋整卡

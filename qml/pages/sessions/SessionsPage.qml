@@ -1640,7 +1640,9 @@ Item {
                                 // AppCard(autoHeight) 后 Card 自身按 childrenRect+padding*2
                                 // 算 implicitHeight（Card.qml:89-91/:202-204），故删去手算、
                                 // 交控件自撑；否则两层各算一次会与 contentPadding 冲突。
-                                message: page.messages[index]
+                                // 取 modelData 而非 messages[index]：切换会话时 messages 整体
+                                // 替换，旧 delegate 销毁前绑定先重算会越界（同会话行修法）。
+                                message: modelData
                                 sessionProviderId: page.selectedSession !== null
                                     ? (page.selectedSession.providerId || "") : ""
                                 sessionSourcePath: page.selectedSession !== null

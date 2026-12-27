@@ -181,7 +181,14 @@ QtObject {
             return pageProbe
         }
         try {
-            var r = (args.length === 0) ? it[method]() : it[method](args)
+            // invoke_string 只能传字符串（crate 单 QVariant）⇒ 布尔型形参（如
+            // toggleContentSearch(enabled: bool)）会把 "true" 当字符串收下，写进
+            // settings 时变成 "sessionContentSearchEnabled":"true" 被后端
+            // AppSettings(bool) 拒收，.then 不执行。字面量 true/false 还原成布尔。
+            var arg = args
+            if (args === "true") arg = true
+            else if (args === "false") arg = false
+            var r = (args.length === 0) ? it[method]() : it[method](arg)
             pageProbe.value = "OK=fn:" + method + ";ret=" + _textOf(r)
         } catch (err) {
             // 异常文本原样写（宿主把第一个 ';' 之后全当作 ret，故分号无需处理）。
