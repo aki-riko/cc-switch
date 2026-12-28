@@ -84,14 +84,17 @@ Fluent.DialogBoxCore {
         websiteField.text = p.websiteUrl || "";
         var idx = p.category ? categoryCombo.model.indexOf(p.category) : -1;
         categoryCombo.currentIndex = idx >= 0 ? idx : 0;
+        var presetText;
         if (appName === "codex") {
             var seed = {};
             if (p.auth && Object.keys(p.auth).length) seed.auth = p.auth;
             if (p.config) seed.config = p.config;
-            configDraft = JSON.stringify(seed, null, 2);
+            presetText = JSON.stringify(seed, null, 2);
         } else {
-            configDraft = JSON.stringify(p.settingsConfig || {}, null, 2);
+            presetText = JSON.stringify(p.settingsConfig || {}, null, 2);
         }
+        configDraft = presetText;
+        settingsTextEdit.text = presetText;   // 拆环后唯一同步通道（见编辑器块注释）
     }
 
     function openFor(provider, app) {
@@ -103,7 +106,9 @@ Fluent.DialogBoxCore {
         _liveSeq++;
         if (provider) {
             editingProvider = provider;
-            configDraft = JSON.stringify(provider.settingsConfig || {}, null, 2);
+            var initial = JSON.stringify(provider.settingsConfig || {}, null, 2);
+            configDraft = initial;
+            settingsTextEdit.text = initial;
             nameField.text = provider.name || "";
             categoryCombo.currentIndex = 0;
             websiteField.text = provider.websiteUrl || "";
@@ -117,7 +122,9 @@ Fluent.DialogBoxCore {
             nameField.text = "";
             categoryCombo.currentIndex = 0;
             websiteField.text = "";
-            configDraft = root._seedFor(app);
+            var seedText = root._seedFor(app);
+            configDraft = seedText;
+            settingsTextEdit.text = seedText;
             _seedClaudeDesktopDefaults(app);
         }
         presetCombo.presetNames = root._presetNames(app);
@@ -206,7 +213,9 @@ Fluent.DialogBoxCore {
             .then(function (view) {
                 if (seq !== root._liveSeq) return;
                 if (!view || typeof view.settings !== "object" || view.settings === null) return;
-                configDraft = JSON.stringify(view.settings, null, 2);
+                var newText = JSON.stringify(view.settings, null, 2);
+                configDraft = newText;
+                settingsTextEdit.text = newText;
             })
             .catch(function (e) {
                 if (seq !== root._liveSeq) return;
@@ -231,7 +240,9 @@ Fluent.DialogBoxCore {
                 if (typeof live !== "object" || Array.isArray(live)) return;
                 // 只换 settingsConfig 草稿；名称等字段不动（上游 initialSettingsConfig
                 // 同样只影响 settingsConfig 一项，EditProviderDialog.tsx:291-294）。
-                configDraft = JSON.stringify(live, null, 2);
+                var newText = JSON.stringify(live, null, 2);
+                configDraft = newText;
+                settingsTextEdit.text = newText;
             })
             .catch(function () { /* 读失败回退 SSOT（上面已填），不打断编辑 */ });
     }
@@ -262,7 +273,9 @@ Fluent.DialogBoxCore {
                     if (r && typeof r.envKey === "string" && r.envKey !== "")
                         cfg.env[r.envKey] = "";      // 值留空由用户填（supports1m/
                 }                                    // routeId 本端无消费点）
-                configDraft = JSON.stringify(cfg, null, 2);
+                var newText = JSON.stringify(cfg, null, 2);
+                configDraft = newText;
+                settingsTextEdit.text = newText;
             });
     }
 
@@ -486,12 +499,22 @@ Fluent.DialogBoxCore {
                     : "settingsConfig（JSON 对象）。claude 常用 env.ANTHROPIC_BASE_URL / ANTHROPIC_API_KEY。"
         }
 
+        // ⚠ 光标延迟根因修复（2026-12-29 用户报「设置 JSON 区打字卡顿」）：旧形态
+        //   `text: root.configDraft` ＋ `onTextEdited: root.configDraft = text` 构成
+        //   声明式双向绑定环——每键触发链＝TextEdit.text changed → onTextEdited →
+        //   configDraft 赋值 → `text:` 绑定重算并回写 textEdit.text；叠加弹窗
+        //   DialogBoxCore bodyLayout implicitHeight=childrenRect.height 的整窗联动，
+        //   按键延迟感来自这条环。改为单向流：编辑器为唯一事实源（不再绑定 text），
+        //   onTextEdited 命令式同步 configDraft 供保存/预览消费；所有程序性写入点
+        //   （openFor/applyPreset/_loadEditorView/_readLiveForCurrent/
+        //   _seedClaudeDesktopDefaults）一律直写 settingsTextEdit.text，保证显示与
+        //   草稿始终一致。回归断言见 tests/smoke/smoke-provider-textedit-delay.mjs。
         Fluent.TextEdit {
+            id: settingsTextEdit
             Layout.fillWidth: true
             Layout.preferredHeight: 180
             multilineType: Fluent.Enums.input.multiline_plain
-            text: root.configDraft
-            onTextEdited: root.configDraft = text
+            onTextEdited: root.configDraft = settingsTextEdit.text
         }
 
         RowLayout {

@@ -243,12 +243,8 @@ Item {
             Layout.fillWidth: true
             spacing: Fluent.Enums.spacing.l
 
-            Fluent.Label {
-                text: "应用"
-                font.pixelSize: Fluent.Enums.typography.title
-                font.bold: true
-            }
-
+            // 页内大标题删除（2026-12-29 壳层统一页头已带「应用」标题，见
+            // AppShell.qml headerFor——与 Plugins 页同款处置）。搜索与刷新保持原位。
             Item { Layout.fillWidth: true }
 
             Fluent.LineEdit {
@@ -474,21 +470,35 @@ Item {
                             // 不参与 col 的高度——面板展开后会把自身撑出卡片边界。故把
                             // 「展开时的额外高度」加进 height。上游无此问题：它的安装列表在
                             // AppRow 之外的独立 section 里（:2098-2106 footer 之后），不占行高。
-                            CliInstallSection {
-                                id: installSection
-                                visible: page.installPanels[card.app.id] === true
-                                // ⚠ v1200 真机修复：原先写 `card.toolId`，但卡片 delegate
-                                // 只有 app/index/modelData 三个成员、**没有 toolId**
-                                // ⇒ "Cannot assign to non-existent property"（连带
-                                // CliInstallSection 内部首条赋值也报同类错）。改用既有的
-                                // toolIdOf() 映射（qoder 双工具的 edition 判定在那里面）。
-                                tool: page.toolIdOf(card.app.id)
-                                appId: card.app.id
+                            // ⚠ 2026-12-29 卡顿根因修复：旧形态是每张卡片**常驻一个**
+                            //   CliInstallSection（48.9KB QML，含 onCompleted 即发三条
+                            //   后端调用＋事件订阅），19 张卡同时实例化＝首进应用页数秒
+                            //   主线程卡顿（用户截图实证）。改 Loader 按需异步：未展开
+                            //   零实例；展开时才建组件并触发其取数链，收起即销毁。
+                            //   asynchrounous 让编译不进主线程关键路径。
+                            Loader {
+                                id: installLoader
+                                active: page.installPanels[card.app.id] === true
+                                asynchronous: true
+                                sourceComponent: cliInstallComp
+                            }
+                            Component {
+                                id: cliInstallComp
+                                CliInstallSection {
+                                    // ⚠ v1200 真机修复的教训保留：delegate 无 toolId 成员，
+                                    // 必须经 page.toolIdOf() 映射（qoder 双工具 edition 判定在内）。
+                                    tool: page.toolIdOf(card.app.id)
+                                    appId: card.app.id
+                                }
                             }
 
+                            // 卡片高度补偿：Loader 激活时优先用实装组件的隐式高；
+                            // 刚切换（组件尚未创建完）时退到常量估算值防布局跳动归零。
                             readonly property int panelExtraHeight:
                                 page.installPanels[card.app.id] === true
-                                ? (installSection.visible ? installSection.implicitHeight : 0)
+                                ? (installLoader.item
+                                   ? installLoader.item.implicitHeight + Theme.Constants.spacing.m * 2
+                                   : 96)
                                 : 0
                         }
                     }

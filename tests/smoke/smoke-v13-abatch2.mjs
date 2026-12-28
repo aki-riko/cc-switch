@@ -87,10 +87,14 @@ function loadMockJs(file, extraCtx) {
                          get configDraft() { return __configDraft; },
                          set configDraft(v) { __configDraft = v; },
                          get takeoverStatus() { return __takeoverStatus; },
-                         set takeoverStatus(v) { __takeoverStatus = v; } };
+                         set takeoverStatus(v) { __takeoverStatus = v; },
+                         settingsTextEdit: { text: "" } };
             Object.defineProperty(globalThis, "configDraft", {
                 get() { return __configDraft; }, set(v) { __configDraft = v; },
             });
+            // QML id 引用在提取体里表现为裸标识符：以 vm 上下文变量形式提供桩对象
+            // （globalThis 扩展属性在本沙箱不作为全局标识符解析）。
+            var settingsTextEdit = { text: "" };
             Object.defineProperty(globalThis, "errorMessage", {
                 get() { return __errMsg; }, set(v) { __errMsg = v; },
             });
@@ -470,6 +474,7 @@ function loadMockJs(file, extraCtx) {
         };
         vm.createContext(ctx);
         vm.runInContext(`
+            var settingsTextEdit = { text: "" };   // QML id 裸标识符桩（拆环后直写链需要）
             var root = { get _liveSeq() { return __liveSeq; }, set _liveSeq(v) { __liveSeq = v; },
                          get configDraft() { return __draft; }, set configDraft(v) { __draft = v; } };
             // 同 L 块：提取体里的裸赋值 configDraft 桥到 __draft

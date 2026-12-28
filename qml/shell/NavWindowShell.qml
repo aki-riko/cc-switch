@@ -200,9 +200,75 @@ QtObject {
         target: shell._winRef ? (_winRef.navigationView ? _winRef.navigationView.parent : null) : null
         function onWidthChanged(w) { shell._applyPageHeaderGeometry() }
     }
+    // 【展开双修·用户截图幽灵问题】两处联动：
+    // ① aboutToExpand 时库会抓当前帧做亚克力模糊快照（_internal/WindowsSplit.qml:181-188），
+    //    那一刻内容还在 compact 位置 ⇒ 快照带旧页头/tab 幽灵贴进展开侧栏。对策：
+    //    展开瞬间关掉 acrylic 图像通道（navInterface.acrylicEnabled 表达式含
+    //    _acrylicImageReady——WindowsSplit.qml:177），导航直接透出纯色/Mica，无残影。
+    // ② ContentFrame.leftMargin 库绑死 navCompactWidth（同文件 :102），展开时页面
+    //    内容仍从 48 起画、被侧栏盖住一半。对策：运行时覆写该绑定为 navContainer
+    //    实测右缘，页面栈随面板宽度让位；页头已随 navWidthChanged 每帧对齐，不动。
     property Connections navExpandWatchConn: Connections {
         target: shell._winRef ? shell._winRef.navigationView : null
-        function onAboutToExpand() { shell._scheduleHeaderRefresh() }
+        function onAboutToExpand() {
+            // aboutToExpand 在库展开流程里于 isExpanded=true **之后**才发（库源码
+            // navigation/NavigationView.qml:107-118：先置 isExpanded、后 emit），此时
+            // grabAndBlur 抓的已是展开瞬间画面——页头刚被推到 320，快照里是「无侧栏遮挡
+            // 的新布局」，不会带 compact 残影。真正要清的是上一次展开残留的旧快照：
+            // 每次 aboutToExpand 都重置 _acrylicImageReady，强制导航本轮走纯色背景通道
+            // （acrylicEnabled 表达式依赖它，_internal/WindowsSplit.qml:177），杜绝
+            // 「旧页头透出现在侧栏」的幽灵路径。
+            shell._scheduleHeaderRefresh()
+            try {
+                var nav = shell._winRef.navigationView
+                if (nav) nav._acrylicImageReady = false
+            } catch (e) { void e }
+        }
+        // 收起时恢复 acrylic 通道（面板动画结束后库会自行刷新快照条件）。
+        function onIsExpandedChanged() {
+            if (!shell._winRef || !shell._winRef.navigationView) return
+            shell._syncContentInsetAndAcrylic()
+        }
+    }
+
+    /// 让位同步：ContentFrame.leftMargin 跟 navContainer 实测宽；同时驱动页头几何。
+    function _syncContentInsetAndAcrylic() {
+        try {
+            var w = shell._winRef
+            var nav = w ? w.navigationView : null
+            var nc = nav ? nav.parent : null
+            if (!nc) return
+            // 【让位的正确落点】实测证据（snap-ghost8）：折叠态页栈场景 x=49（贴着
+            // compact 导航右缘），展开后仍是 49 ⇒ 页面内容没随面板让位、被侧栏盖住。
+            // 原因链：页栈 anchors.fill parent＝ContentFrame.contentItem，而后者
+            // leftMargin 绑的是边框宽（恒≈1）；真正的可变量是 ContentFrame 本体的
+            // leftMargin——库绑死 navCompactWidth（_internal/WindowsSplit.qml:102），
+            // 不随展开动画更新。对策：navContainer.onWidthChanged 每帧把这个绑定覆写为
+            // 面板实际右缘+1。覆写一次后该属性成为普通赋值，后续帧持续跟随。
+            var ps = shell._stackRef ? shell._stackRef.parent : null
+            var frame = null
+            if (ps) {
+                var cur = ps.parent
+                var dep = 0
+                while (cur && dep < 6) {
+                    try {
+                        if (/ContentFrame/i.test(String(cur).split("(")[0])) { frame = cur; break }
+                    } catch (e) {}
+                    cur = cur.parent
+                    dep++
+                }
+            }
+            if (frame) {
+                frame.anchors.leftMargin = Math.round(nc.width) + 1
+            }
+            shell._applyPageHeaderGeometry()
+        } catch (e) { void e }
+    }
+
+    /// navContainer 宽度动画每帧驱动让位（与页头跟随共用信号面）。
+    property Connections contentInsetWatchConn: Connections {
+        target: shell._winRef ? (_winRef.navigationView ? _winRef.navigationView.parent : null) : null
+        function onWidthChanged(w) { shell._syncContentInsetAndAcrylic() }
     }
 
     function _scheduleHeaderRefresh() {
