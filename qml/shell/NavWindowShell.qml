@@ -160,8 +160,65 @@ QtObject {
                                                 : w.navCompactWidth
             }
         } catch (geoErr) { void geoErr }
+        // 【展开态对齐修复·用户截图指认】原实现只读 isExpanded 瞬时值、且只在
+        // layoutDiagnostics 时重算 ⇒ 展开后页头仍停在 compact 位置压在侧栏下。
+        // 现在：① navInterface.isExpanded 变化经 Connections 立即触发本函数；
+        // ② 展开态 inset 取 navExpandWidth 时同时校验导航容器实际宽——若容器
+        // 宽与期望不符（动画中间态），改用容器实测右缘，保证页头左缘始终贴
+        // 导航面板真实右缘。navContainer 无 objectName（库 _internal/
+        // WindowsSplit.qml:134），故经 navigationView 自身宽度反推。
+        try {
+            // 权威来源＝navContainer（导航面板实际容器，宽度带动画，
+            // _internal/WindowsSplit.qml:134-152）。navInterface 的 width 恒为
+            // navExpandWidth（同一文件 :158-160 anchors.fill: parent 前 width 绑定
+            // 见 :141），不能当实际宽用。navContainer 无 objectName ⇒ 经
+            // navInterface.parent 引用取，找不到才退回静态两档估计。
+            var navI = _winRef ? _winRef.navigationView : null
+            var nc = navI ? navI.parent : null
+            if (nc) {
+                var actualRight = nc.mapToItem(_pageHeaderHost, nc.width, 0).x
+                inset = Math.round(actualRight)
+            }
+        } catch (navEdgeErr) { void navEdgeErr }
         hdr.x = inset
         hdr.width = Math.max(0, _pageHeaderHost.width - inset)
+    }
+
+    /// 导航面板展开态变化时立即重算页头几何。NavigationView 没有 isExpandedChanged
+    /// 信号（navigation/NavigationView.qml:100-104 signals 区仅 returnButtonClicked/
+    /// currentItemUpdated/aboutToExpand），可用的权威时机是 aboutToExpand（折叠按钮
+    /// toggle() :283 与 expand() :107-112 都会发）＋布局每步诊断（宿主要素必经
+    /// layoutDiagnostics ⇒ 每次截图/导航都触发重算）。收起路径（点外部 collapse()
+    /// WindowsSplit.qml:219、条目点击 :197-205）无对应信号 ⇒ 由诊断兜底收敛。
+    // QtObject 根无 default property ⇒ Connections 必须具名声明（App.qml apiBridge
+    // apiConn 同款教训第 7 次）。target 绑定表达式在 _winRef 就绪前为 null，
+    // Qt 允许 Connections target 为 null（静默不接）。
+    // 【双保险实时跟随】展开走 aboutToExpand＋延迟重算；收起路径（点外部 collapse、
+    // 条目点击）没有信号 ⇒ 靠 navContainer.onWidthChanged 每帧驱动——动画期间页头
+    // x 连续贴合容器右缘，动画结束落在终态，两个方向都覆盖。
+    property Connections navWidthWatchConn: Connections {
+        target: shell._winRef ? (_winRef.navigationView ? _winRef.navigationView.parent : null) : null
+        function onWidthChanged(w) { shell._applyPageHeaderGeometry() }
+    }
+    property Connections navExpandWatchConn: Connections {
+        target: shell._winRef ? shell._winRef.navigationView : null
+        function onAboutToExpand() { shell._scheduleHeaderRefresh() }
+    }
+
+    function _scheduleHeaderRefresh() {
+        // 面板宽度动画进行中（_internal/WindowsSplit.qml:143-152 Behavior on width，
+        // duration medium）⇒ 延迟一轮再算，避免读到中间态。
+        _headerReflowTimer.interval = 350
+        _headerReflowTimer.restart()
+    }
+
+    property Timer _headerReflowTimer: Timer {
+        // 间隔调到与面板宽动画时长一致量级（Enums.duration.medium≈300ms），
+        // aboutToExpand 后延迟一拍再量，避开动画中间态读数。
+        running: false
+        repeat: false
+        interval: 400
+        onTriggered: shell._applyPageHeaderGeometry()
     }
 
     /// 页头文案跟随当前页刷新（未挂载时静默跳过）。
