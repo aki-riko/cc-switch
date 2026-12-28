@@ -4968,7 +4968,9 @@
     "exitAllTitle": "Alle Apps zurück auf Direkt stellen?",
     "exitAllMessage": "Für Apps im Modus Routing oder Aggregation wird ihre Direkt-Konfiguration zurückgeschrieben, danach wird der Routing-Dienst gestoppt. Routing-Ziele, Warteschlangen und Aggregationslisten bleiben erhalten.",
     "exitAllConfirm": "Alle zurück auf Direkt stellen",
-    "failoverHelp": "Passen Sie hier Timeouts, Wiederholungen und Circuit Breaker jeder App an. Warteschlangen werden auf dem Tab „Routing“ der jeweiligen App verwaltet."
+    "failoverHelp": "Passen Sie hier Timeouts, Wiederholungen und Circuit Breaker jeder App an. Warteschlangen werden auf dem Tab „Routing“ der jeweiligen App verwaltet.",
+    "noAppsTitle": "Keine App nutzt Routing",
+    "noAppsHint": "Öffnen Sie es über die Registerkarten „Routing“ oder „Aggregation“ auf der App-Seite."
   },
   "quota": {
     "tierShort": "{{label}} {{value}} %",

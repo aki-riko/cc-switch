@@ -4881,7 +4881,9 @@
     "exitAllTitle": "Tüm uygulamalar doğrudan bağlantıya döndürülsün mü?",
     "exitAllMessage": "Yönlendirme veya Birleştirme modundaki uygulamaların doğrudan yapılandırmaları geri yazılır, ardından yönlendirme hizmeti durur. Rota hedefleri, kuyruklar ve birleştirme listeleri tutulur.",
     "exitAllConfirm": "Tümünü doğrudan bağlantıya döndür",
-    "failoverHelp": "Her uygulamanın zaman aşımlarını, yeniden denemelerini ve devre kesicilerini buradan ayarlayın. Kuyruklar her uygulamanın Yönlendirme sekmesinde yönetilir."
+    "failoverHelp": "Her uygulamanın zaman aşımlarını, yeniden denemelerini ve devre kesicilerini buradan ayarlayın. Kuyruklar her uygulamanın Yönlendirme sekmesinde yönetilir.",
+    "noAppsTitle": "Rota kullanan uygulama yok",
+    "noAppsHint": "Uygulama sayfasındaki \"Yönlendirme\" veya \"Toplamlama\" sekmesinden girin."
   },
   "quota": {
     "tierShort": "{{label}} {{value}}%",

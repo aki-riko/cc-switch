@@ -28,6 +28,20 @@ Item {
     property string currentApp: "claude"
     property var prompts: []          // Prompt 数组（按名称排序）
     property string selectedId: ""    // 当前选中查看的提示词 id
+    // 几何取证口（2026-12-28 空态单第二轮）：壳 proxyReadProperty 可读本串，
+    // 一次取回父链逐层 x/width——查「prompts 空态偏右 70px」到底哪一层少宽度。
+    // 逐层读数带**列布局内部坐标**：根 ColumnLayout（id: rootCol）与其空态子项
+    // （emptyProbe 目标）的 x/width——排查「文字中心偏右 70」到底哪层偏。
+    readonly property string geomProbe: {
+        function fmt(o) { return o ? ("x=" + Math.round(o.x) + ",w=" + Math.round(o.width)) : "null" }
+        var root = page.parent
+        var col = emptyProbe.parent
+        return "page[" + fmt(page) + "] parent[" + fmt(root) + "]"
+             + " rootCol[" + fmt(col) + "]"
+             + " emptyItem[" + fmt(emptyProbe) + "]"
+             + " innerText[" + fmt(emptyTextInner) + ",gx=" + Math.round(emptyTextInner.mapToItem(page, 0, 0).x) + "]"
+             + " colX=" + (col ? col.x : -1)
+    }
     // 取证入口（2026-12-28 UI 缺陷单）：壳 proxySetProperty 赋非空串即打开新增
     // 表单对话框（对话框像素取证用，同 ProvidersPage.probeOpenForm 先例）。
     property string probeOpenForm: ""
@@ -373,20 +387,32 @@ Item {
         }
 
         // 空态（库里真没有条目）
-        // 形态统一 2026-12-28 独立审查 #3：原生 Text 改与 MCP/Skills 同款
-        // Components.EmptyState（带图标、居中成组）。可见条件与文案逐字未动；
-        // 容器 fillHeight＋anchors.centerIn＝A 案防坍缩形态（空态是唯一可见
-        // 内容时工具行不被推到页面中部）。
+        // 形态定稿（2026-12-28 六轮取证，宿主探针 SNAP_SEQ_READ 读数为准）：
+        //   「Item 容器（显式绑 page.width/height）＋内部 Text anchors.centerIn」。
+        // 为什么不用 Components.EmptyState：它 implicitWidth 固定 300、内部再
+        //   anchors.centerIn（EmptyDataState.qml:23），本宿主窄窗档内层居中失效。
+        // 为什么不用 Layout.fillWidth：探针读到该写法下本 Item width=1099 > 父根列
+        //   951（ColumnLayout 未把 fillWidth 子项夹进容器宽）⇒ 内层按溢出宽居中，
+        //   文字中心右移 ≈35px（实测偏右 70px）。改显式绑 page 宽高后两档窗口
+        //   实测偏差 ≤3px（1000×800 −3、1280×800 −3）。
+        // 可见条件与文案逐字未动。
+        // layout-fill-exempt：本 Item 在 ColumnLayout 里**故意不用** Layout.fillWidth/
+        // Height——探针实测该写法下它拿到 width=1099＞父根列 951（见上注），显式绑
+        // page 宽高才是对的。豁免标记见 tools/check-layout-fill.mjs:12 约定。
         Item {
-            id: emptyArea
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            id: emptyProbe   // layout-fill-exempt
+            width: page.width
+            height: page.height
             visible: !page.loading && page.loadError === "" && page.prompts.length === 0
 
-            Components.EmptyState {
+            Text {
+                id: emptyTextInner
                 anchors.centerIn: parent
-                title: "还没有提示词，点「添加提示词」新建。"
-                icon: "Book"
+                width: Math.min(implicitWidth, parent.width)
+                horizontalAlignment: Text.AlignHCenter
+                text: "还没有提示词，点「添加提示词」新建。"
+                color: Fluent.Enums.secondaryForeground
+                font.pixelSize: Fluent.Enums.typography.body
             }
         }
 

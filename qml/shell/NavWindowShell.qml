@@ -76,9 +76,12 @@ QtObject {
         { key: "auth", text: Theme.I18n.nav.auth, icon: iconPath("Shield") },
         { key: "usage", text: Theme.I18n.nav.usage, icon: iconPath("DataUsage") }
     ]
+    // 【图标补齐】settings 项的 icon 原先缺失（用户报「设置按钮图标没了」）；
+    // 逐项与旧壳 AppShell.qml:51-52 对照后补上。_globalsModel 七项与 apps 项
+    // 均已核对在位（同旧壳 :42-51）。
     readonly property var _bottomItems: [
         { key: "apps", text: Theme.I18n.nav.apps, icon: iconPath("Apps") },
-        { key: "settings", text: Theme.I18n.nav.settings }
+        { key: "settings", text: Theme.I18n.nav.settings, icon: iconPath("Settings") }
     ]
     readonly property var _model: _buildModel()
 
@@ -594,6 +597,21 @@ QtObject {
             splashEnabled: false
             lazyLoading: true
             shadowMode: Fluent.Enums.windowShadow.mode_native
+            // 【云母接线】照 PrismQML Gallery（examples/main.qml:42-43）把
+            // ConfigManager 的开关绑进来。改前 micaEnabled 用库默认 false，
+            // WindowsSplit 的 Component.onCompleted（_internal/WindowsSplit.qml
+            // :36-42）随即把这个 false 打进 MicaManager.setMicaEffect ⇒ 用户看不到
+            // 云母。ConfigManager 两值默认均 true（vendor/cpp/include/prism/
+            // ConfigManager.h:117-118），探针实测 raw-out-mica2.txt：
+            // CFG mica=true dwmShadow=true。NavigationWindowCore 的 ConfigManager
+            // Connections（NavigationWindowCore.qml:409-419）只响应**变更**、不
+            // 主动初始化 ⇒ 必须由壳在创建期带上真值。ConfigManager 是
+            // Registry.cpp:48 注入的上下文属性，独立预览/qmllint 下不存在
+            // ⇒ 带守卫回落 false（与 Gallery 同款写法）。
+            // 阴影侧：shadowMode 已是 mode_native，ShadowManager.useNative=true
+            // （同次探针读数）——DWM 原生阴影链路本身通，offscreen 下看不见属预期。
+            micaEnabled: typeof ConfigManager !== "undefined"
+                         ? ConfigManager.micaEnabled : false
             navigationItems: shell._model
             bottomNavigationItems: shell._bottomItems
             pageSources: shell._pageSources

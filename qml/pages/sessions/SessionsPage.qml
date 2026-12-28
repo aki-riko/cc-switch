@@ -1190,11 +1190,19 @@ Item {
         // → 与 MCP/Skills 同款 Components.EmptyState 居中成组。可见条件与文案
         // 逐字未动；容器 fillHeight＋首尾弹性垫＝A 案防坍缩形态，照抄本仓
         // ProvidersPage/AuthPage 的空态块结构。）
+        // ⚠ 2026-12-28 二轮修正：上一版用 `Item{fillWidth+fillHeight} + EmptyState
+        //   {anchors.centerIn}` 居中，真机/快照实测空态文字带落在 y≈192，而内容区
+        //   垂直中心 ≈447 —— 偏上 255px。原因：根 ColumnLayout 里本项与下方主区
+        //   RowLayout **同争 fillHeight**，父 Item 只拿到剩余高度的一小份且被排在
+        //   上部；anchors.centerIn 居中的是那一小份，不是内容区。改用与本页
+        //   错误态一致的做法：块自身不撑满，靠「前后弹性垫」把它顶到剩余空间中央
+        //   （A 案形态），并给足 preferredHeight 让 EmptyState 完整落位。
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: !page.loading && page.loadError === "" && page.filtered.length === 0
                      && page.query.trim() === ""
+
             Components.EmptyState {
                 anchors.centerIn: parent
                 title: "还没有会话记录。"
@@ -1203,6 +1211,9 @@ Item {
         }
 
         // 主区：左列表右详情
+        // ⚠ 2026-12-28：可见条件加「且无空态」——原先它在空态时仍占 fillHeight，
+        //   与空态块同争高度、把空态挤到上部（实测空态文字落在 y≈233，内容区
+        //   中心 ≈447）。空态分支下让主区退出高度分配，空态块独占剩余空间。
         RowLayout {
             // D-MARGIN（右缘裁切单·审查 B-1）
             Layout.leftMargin: Theme.Constants.contentPadding
@@ -1210,6 +1221,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: page.loadError === ""
+                     && !(page.filtered.length === 0 && page.query.trim() === "")
 
             // ---- 会话列表 ----
             Fluent.ScrollArea {

@@ -3207,6 +3207,23 @@ fn snap_seq_drive(
             wait_ms(app, 600);
         }
     }
+    // SNAP_SEQ_READ=<prop>[,<prop>…]（2026-12-28 空态单第二轮·父链几何取证）：
+    // 终点页停稳后经壳代理逐个读字符串属性并打印（载体协议同 proxyReadProperty）。
+    // 用于把 QML 侧布局几何读数带出进程——offscreen 下 console.log 不可用。
+    if let Ok(spec) = std::env::var("SNAP_SEQ_READ") {
+        if let Some(shell) = root.find_child_by_name("appShellRoot") {
+            for name in spec.split(',') {
+                let name = name.trim();
+                if name.is_empty() { continue; }
+                match proxy_read(&shell, name) {
+                    Ok(v) => println!("SEQ_READ {}={}", name, v),
+                    Err(e) => println!("SEQ_READ {}=ERR {}", name, e),
+                }
+            }
+        } else {
+            println!("SEQ_READ no-shell");
+        }
+    }
     // 终点页的 0s/3s 两档（指挥官指定档位；间隔 wait_ms 墙钟 3s）。
     sample_seq(app, root, last_key, "0s");
     wait_ms(app, 3000);

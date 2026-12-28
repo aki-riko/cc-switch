@@ -1823,17 +1823,24 @@ Item {
                             text: control._usingAppsTitle
                         }
                     }
+                    // 【空态整理·用户截图指认】原形态＝单个 EmptyState 把「没有应用在用
+                    // 路由」整句当 title 渲染，而 EmptyDataState 的 title 用
+                    // type_subtitle 且**不折行**（EmptyDataState.qml:52-58 无 wrapMode）
+                    // ⇒ 30 余字的单行长条横向撑出版面、上下又留出 64px 图标位，
+                    // 在分节里既抢版面又显突兀。改成 EmptyState 的两段式：
+                    // title 只留短句、说明走 subtitle 槽（该组件已支持，
+                    // components/EmptyState.qml:19/:45-56，带 AlignHCenter＋自动高），
+                    // 图标尺寸由组件统一收敛的 _iconBox=64 承担，不再受库默认 128 影响。
                     Components.EmptyState {
                         visible: control._routingLoaded
                                  && control._usingRouteApps.length === 0
-                        // 【2026-12-28 修左偏】不给 width 时落到 implicitWidth=300，
-                        // 而 EmptyDataState 内部按 anchors.horizontalCenter 居中
-                        // （controls/feedback/State/EmptyDataState.qml:54）⇒ 300 宽的
-                        // 中线落在分节左起约 150 处，长文案（routingSettings.noApps
-                        // 有 30 余字）向左右各溢出，左侧被卡片边缘裁掉。补齐宽度与
-                        // 同分节其它项一致（本页 SettingsGroup 子项一律 width: parent.width）。
+                        // width 必给：不给时落 implicitWidth=300，而内部按
+                        // anchors.horizontalCenter 居中（EmptyDataState.qml:54）
+                        // ⇒ 中线偏在分节左起约 150 处，长文案向左溢出被卡片边缘裁掉。
                         width: parent.width
-                        title: Theme.I18n.tr("routingSettings.noApps", "")
+                        title: Theme.I18n.tr("routingSettings.noAppsTitle", "没有应用在用路由")
+                        subtitle: Theme.I18n.tr("routingSettings.noAppsHint",
+                                                "在应用页的「路由」或「聚合」页签里进入。")
                         icon: "Router"
                     }
                     Repeater {
