@@ -410,7 +410,10 @@ Fluent.DialogBoxCore {
 
     // ==================== Body ====================
     ColumnLayout {
-        anchors.fill: parent
+        // ⚠ 不用 anchors.fill: parent——DialogBoxCore 的 bodyLayout
+        //   implicitHeight＝childrenRect.height（DialogBoxCore.qml:223），fill 形态下
+        //   「容器高←childrenRect←被压扁的子项」互为因果 ⇒ 弹窗被压扁、footer 按钮
+        //   横切内容中部（2026-12-28 用户截图实证）。自然堆叠自撑才是本库契约。
         spacing: Fluent.Enums.spacing.xl
 
         Fluent.Label {
@@ -603,7 +606,6 @@ Fluent.DialogBoxCore {
             message: root.errorMessage
         }
 
-        Item { Layout.fillHeight: true }
     }
 
     // ==================== Footer ====================

@@ -86,6 +86,121 @@ QtObject {
         return Fluent.Enums.iconPath + name + ".svg"
     }
 
+    // key → 页头 {icon, title, subtitle}。语义照旧壳 AppShell.qml:85-108 的
+    // headerFor 原样搬来（variant="app" 时 title=应用名、subtitle=供应商；
+    // 全局页走词典 nav.* 文案）。新壳此前一个页头都没挂（文件头注释「后续挂接」），
+    // 本批统一接回——这是本工单第 1 项的主体。
+    function headerFor(key) {
+        if (String(key).indexOf("app:") === 0) {
+            var appId = String(key).substring(4)
+            var appName = appId
+            for (var i = 0; i < apps.length; ++i)
+                if (apps[i].appId === appId) appName = apps[i].name
+            return { icon: iconPath("AppGeneric"), title: appName,
+                     subtitle: Theme.I18n.tr("appPage.providers", "") }
+        }
+        var titles = {
+            mcp: "MCP", skills: Theme.I18n.nav.skills, plugins: Theme.I18n.nav.plugins,
+            prompts: Theme.I18n.nav.prompts, sessions: Theme.I18n.nav.sessions,
+            auth: Theme.I18n.nav.auth, usage: Theme.I18n.nav.usage,
+            apps: Theme.I18n.nav.apps, settings: Theme.I18n.nav.settings
+        }
+        var icons = {
+            mcp: iconPath("Server"), skills: iconPath("Code"),
+            plugins: iconPath("AppsAddIn"), prompts: iconPath("Book"),
+            sessions: iconPath("History"), auth: iconPath("Shield"),
+            usage: iconPath("DataUsage"), apps: iconPath("Apps"),
+            settings: iconPath("Settings")
+        }
+        return { icon: icons[key] || "", title: titles[key] || key, subtitle: "" }
+    }
+
+    // ==================== 统一页头（旧壳 AppShell.qml:708-714 语义接回） ====================
+    // 新壳此前一个页头都没挂（文件头注释「后续挂接」），本批补上：内容区顶部
+    // 统一一条 AppPageHeader，文案按 currentKey 经 headerFor 取。
+    //
+    // 挂载路径（实测确定，非推测）：WindowsCore 的 default property 是 alias
+    // （WindowsCore.qml:18 → windowFrameLayer.contentData → WindowsCoreFrame.qml:18
+    // contentContainer.data）。直接把组件写进 winComp 的 content 通道**不显示**：
+    // 该通道的父在实例化期尚未建立（raw-err-hdr3.txt 三条 TypeError "Cannot read
+    // property 'left/right/top' of null"；snap-hdr1..4 四跑截图均无页头）。故改用
+    // createObject 挂到沿父链找到的 objectName=="contentContainer"（锚定
+    // titleBar.bottom，_internal/WindowsCoreFrame.qml:427-429；探针 chain12 实测
+    // 其在窗口内 y=48＝titleBarHeight）。挂页面栈自身会把页面首行压住一角
+    // （snap-hdr6 坐实），故不用它作宿主，只在其上加 topMargin 让位。
+    property var _pageHeaderRef: null
+    property var _pageHeaderHost: null
+
+    /// 沿 stackedWidget 父链找名为 contentContainer 的内容容器（找不到返回 null）。
+    function _findContentContainer(stackedWidget) {
+        var cur = stackedWidget ? stackedWidget.parent : null
+        var depth = 0
+        while (cur && depth < 14) {
+            try { if (cur.objectName === "contentContainer") return cur } catch (e) {}
+            cur = cur.parent
+            depth++
+        }
+        return null
+    }
+
+    /// 页头左缘＝导航面板右缘、宽＝容器宽减它。面板展开/收起与窗口缩放后都要
+    /// 重算，否则错位 ⇒ 存成函数供 layoutDiagnostics 兜底调用（宿主要素每步必调）。
+    function _applyPageHeaderGeometry() {
+        var hdr = _pageHeaderRef
+        if (!hdr || !_pageHeaderHost) return
+        var inset = 0
+        try {
+            var w = _winRef
+            if (w) {
+                var nav = w.navigationView
+                inset = (nav && nav.isExpanded) ? w.navExpandWidth
+                                                : w.navCompactWidth
+            }
+        } catch (geoErr) { void geoErr }
+        hdr.x = inset
+        hdr.width = Math.max(0, _pageHeaderHost.width - inset)
+    }
+
+    /// 页头文案跟随当前页刷新（未挂载时静默跳过）。
+    function _refreshPageHeaderText() {
+        var hdr = _pageHeaderRef
+        if (!hdr) return
+        try {
+            var info = headerFor(currentKey)
+            hdr.icon = info.icon
+            hdr.title = info.title
+            hdr.subtitle = info.subtitle
+        } catch (e) { void e }
+    }
+
+    /// 把页头挂进内容容器；host 参数是页面栈容器（用于让它下移让出页头高）。
+    function mountPageHeader(stackedWidget) {
+        if (_pageHeaderRef) return
+        try {
+            var host = stackedWidget && stackedWidget.parent ? stackedWidget.parent : null
+            if (!host) return
+            var frame = _findContentContainer(stackedWidget)
+            var mountHost = frame ? frame : host
+            var comp = Qt.createComponent(Qt.resolvedUrl("AppPageHeader.qml"))
+            if (comp.status !== Component.Ready) return
+            var hdr = comp.createObject(mountHost)
+            if (!hdr) return
+            hdr.objectName = "shellPageHeader"
+            // 高度契约在组件自身（implicitHeight，AppPageHeader.qml:52-62）；本组件
+            // 挂在普通 Item 里、无布局管理 ⇒ height 不会自动跟随，显式绑。
+            hdr.height = hdr.implicitHeight
+            hdr.y = 0
+            hdr.z = 5
+            _pageHeaderHost = mountHost
+            _pageHeaderRef = hdr
+            _refreshPageHeaderText()
+            _applyPageHeaderGeometry()
+            // 页面内容让出页头高：库对页面栈容器只有 anchors.fill、没有绑定
+            // topMargin（_internal/WindowsPageStack.qml:41）⇒ 追加不冲突。
+            host.anchors.topMargin = Theme.Constants.pageHeaderHeight
+        } catch (mountErr) { void mountErr }
+    }
+
     function _buildModel() {
         var rows = []
         for (var i = 0; i < apps.length; ++i) {
@@ -430,6 +545,13 @@ QtObject {
 
     function layoutDiagnostics() {
         var w = shell._winRef
+        // 页头几何兜底刷新（导航面板展开/收起、窗口缩放后重算左缘与宽）。
+        // 顺带补挂：页面栈可能晚于本函数首次到达（懒加载），此处再试一次。
+        if (shell._pageHeaderRef) {
+            try { shell._applyPageHeaderGeometry() } catch (hdrGeoErr) { void hdrGeoErr }
+        } else if (w && w.stackedWidget) {
+            shell.mountPageHeader(w.stackedWidget)
+        }
         var st = (w && w.stackedWidget) ? w.stackedWidget : null
         if (st && !shell._stackRef) shell._stackRef = st
         // 惰性补挂页面信号（事件时机不可靠：onStackedWidgetChanged 早于页面懒加载，
@@ -498,6 +620,16 @@ QtObject {
                     props.push(entry)
                 }
                 stackedWidget.pageProperties = props
+                shell.mountPageHeader(stackedWidget)
+                // 【页头让位】承载页面栈的容器（stackedWidget.parent＝WindowsPageStack
+                // 根 Item）下移一个页头高，否则页头压住页面首行。anchors.top 由库设为
+                // parent.top（不可改绑），故只加 topMargin；高度用常量 token 而非读
+                // shellPageHeader.height——本回调可能早于页头完成首次布局。
+                try {
+                    var psContainer = stackedWidget.parent
+                    if (psContainer)
+                        psContainer.anchors.topMargin = Theme.Constants.pageHeaderHeight
+                } catch (pageHeaderErr) { void pageHeaderErr }
                 // 懒加载：页面可能晚于本回调才实例化，故页加载完成后再补接线。
                 if (typeof stackedWidget.onPageLoaded === "function") {
                     stackedWidget.pageLoaded.connect(function () {
@@ -514,10 +646,13 @@ QtObject {
             onCurrentIndexChanged: {
                 shell.currentKey = shell._keyAt(currentIndex)
                 shell._broadcastAppSlot(shell.currentKey)
+                shell._refreshPageHeaderText()
             }
+
 
             // 页面加载完成钩子（将来给 ProvidersPage 首帧校正留口）。
             // 现行为与旧壳一致：无额外动作。
+
         }
     }
 

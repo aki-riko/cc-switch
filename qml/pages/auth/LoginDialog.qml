@@ -234,7 +234,8 @@ Fluent.DialogBoxCore {
 
     // ==================== UI ====================
     ColumnLayout {
-        anchors.fill: parent
+        // ⚠ 不用 anchors.fill: parent，理由同 ProviderFormDialog（DialogBoxCore
+        //   childrenRect↔fill 反馈环压扁弹窗）。
         spacing: Fluent.Enums.spacing.xl
 
         Fluent.Label {
@@ -378,6 +379,5 @@ Fluent.DialogBoxCore {
             }
         }
 
-        Item { Layout.fillHeight: true }
     }
 }

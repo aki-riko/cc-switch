@@ -1571,33 +1571,15 @@ Item {
                 width: parent ? parent.width : 0
                 spacing: Theme.Constants.spacing.xxl
 
-                // 页内大标题已删（用户 2026-12-26 批准「删页内大标题」）：壳的
-                // AppPageHeader 已经写着同一个词（AppShell.qml:570-576，title 来自
-                // headerFor(currentKey)），两处并存属重复。
-                // 上游对照：SettingsPage.tsx:704-708 只有**一个** AppPageHeader
-                // （title=当前分节名），页面自身不再有大标题；其「保存」也不在页头，
-                // 而在各分节标题行的右侧（SettingsLayout.tsx:21 注释「分节右侧的操作
-                // （如本节的「保存」）」＋ :31-34 用 ms-auto 右推）。本端九个分节共用
-                // 一个 SettingsGroup 结构，逐节加 actions 属较大改动，故本轮先把
-                // 「加载提示 ＋ 保存」留在原行并靠 fillWidth 占位右推——视觉位置
-                // 与删除前一致，只少了左边那个大标题。
-                RowLayout {
-                    width: parent.width
-                    spacing: Theme.Constants.spacing.m
-
-                    Item { Layout.fillWidth: true }
-                    Components.LoadingIndicator {
-                        visible: control._loading
-                        running: control._loading
-                    }
-                    Components.AppButton {
-                        primary: true
-                        text: Theme.I18n.common.save
-                        enabled: !control._busy && control._fullSettings !== null
-                        loading: control._saving
-                        onClicked: control.save()
-                    }
-                }
+                // 首屏不再有「左侧全空的保存行」（审查 B-5）。上游做法是**分节标题行
+                // 右侧**放本节操作（SettingsLayout.tsx:9-34 SettingsBlock 的 actions
+                // 槽＋ms-auto 右推；SettingsPage.tsx:567-582「数据位置」分节即据此挂
+                // appConfigDirty 时的保存钮）。本页 save() 的载荷横跨多个分节
+                // （minimizeToTray/launchOnStartup/silentStartup/autoUpdate/… 见
+                // save() :2740-2770），属全局保存 ⇒ 挂到**第一个含受管开关的分节**
+                // （窗口与终端）的标题行右侧，语义与改前完全一致（同一枚按钮、同一
+                // enabled/loading/onClicked），只是不再独占一行悬在空白里。
+                // 逐分节各自保存属更大改动（要拆载荷），留待单独一轮。
 
                 // ======== 外观（复用外壳外观区，ConfigManager 直连） ========
                 SettingsGroup {
@@ -1608,6 +1590,23 @@ Item {
                 // ======== 窗口与托盘 ========
                 SettingsGroup {
                     groupTitle: Theme.I18n.tr("settings.general.windowAndTerminal", "窗口与终端")
+
+                    // 全局保存钮移入本分节标题行右侧（上游 SettingsBlock actions 同款
+                    // 落点；按钮属性逐项照搬改前的悬浮行，行为不变）。
+                    groupAction: RowLayout {
+                        spacing: Theme.Constants.spacing.m
+                        Components.LoadingIndicator {
+                            visible: control._loading
+                            running: control._loading
+                        }
+                        Components.AppButton {
+                            primary: true
+                            text: Theme.I18n.common.save
+                            enabled: !control._busy && control._fullSettings !== null
+                            loading: control._saving
+                            onClicked: control.save()
+                        }
+                    }
 
                     Components.AppSwitchRow {
                         id: minimizeTraySwitch
@@ -1827,6 +1826,13 @@ Item {
                     Components.EmptyState {
                         visible: control._routingLoaded
                                  && control._usingRouteApps.length === 0
+                        // 【2026-12-28 修左偏】不给 width 时落到 implicitWidth=300，
+                        // 而 EmptyDataState 内部按 anchors.horizontalCenter 居中
+                        // （controls/feedback/State/EmptyDataState.qml:54）⇒ 300 宽的
+                        // 中线落在分节左起约 150 处，长文案（routingSettings.noApps
+                        // 有 30 余字）向左右各溢出，左侧被卡片边缘裁掉。补齐宽度与
+                        // 同分节其它项一致（本页 SettingsGroup 子项一律 width: parent.width）。
+                        width: parent.width
                         title: Theme.I18n.tr("routingSettings.noApps", "")
                         icon: "Router"
                     }
@@ -2093,6 +2099,8 @@ Item {
                     Components.EmptyState {
                         visible: control._backupLocations !== null
                                  && control._backupLocations.length === 0
+                        // 同路由分节：补 width，否则 300 宽居中导致文案偏左溢出。
+                        width: parent.width
                         title: Theme.I18n.tr("settings.backupStorage.loadFailed",
                                              "读取备份占用失败")
                         icon: "Archive"
@@ -2331,6 +2339,8 @@ Item {
 
                     Components.EmptyState {
                         visible: control._dbBackups !== null && control._dbBackups.length === 0
+                        // 同上：补 width 使空态文案在本分节内居中而非偏左。
+                        width: parent.width
                         title: Theme.I18n.tr("settings.backupManager.empty", "暂无备份")
                         icon: "Database"
                     }

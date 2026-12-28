@@ -3188,6 +3188,25 @@ fn snap_seq_drive(
         // 每步都采一次读数作过程证据（不止终点）：成本低且能看出并存是从哪步开始。
         sample_seq(app, root, key, "post-nav");
     }
+    // SNAP_SEQ_PROBE=<prop>\u0001<value>（2026-12-28 UI 缺陷单·对话框取证）：
+    // 终点页停稳后经壳代理给当前页赋一个字符串属性（页面侧以 onXxxChanged
+    // 响应——ProvidersPage/PromptsPage 的 probeOpenForm 即为此加），再等一拍
+    // 让对话框完成打开动画与首帧布局，然后才截图。无此环境变量时行为不变。
+    if let Ok(spec) = std::env::var("SNAP_SEQ_PROBE") {
+        if let Some((name, value)) = spec.split_once('\u{1}') {
+            if let Some(shell) = root.find_child_by_name("appShellRoot") {
+                match proxy_set_string(&shell, name, value) {
+                    Ok(_) => println!("SEQ_PROBE set {name}=OK"),
+                    Err(e) => println!("SEQ_PROBE set {name}=ERR {e}"),
+                }
+            } else {
+                println!("SEQ_PROBE no-shell");
+            }
+            wait_ms(app, 1200);
+            host::host_flush_deferred_delete();
+            wait_ms(app, 600);
+        }
+    }
     // 终点页的 0s/3s 两档（指挥官指定档位；间隔 wait_ms 墙钟 3s）。
     sample_seq(app, root, last_key, "0s");
     wait_ms(app, 3000);

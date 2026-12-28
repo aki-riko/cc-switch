@@ -28,6 +28,15 @@ Item {
     property string currentApp: "claude"
     property var prompts: []          // Prompt 数组（按名称排序）
     property string selectedId: ""    // 当前选中查看的提示词 id
+    // 取证入口（2026-12-28 UI 缺陷单）：壳 proxySetProperty 赋非空串即打开新增
+    // 表单对话框（对话框像素取证用，同 ProvidersPage.probeOpenForm 先例）。
+    property string probeOpenForm: ""
+    onProbeOpenFormChanged: {
+        if (probeOpenForm !== "") {
+            formDialog.openFor(null, page.currentApp)
+            probeOpenForm = ""
+        }
+    }
     property string loadError: ""
     property bool loading: false
     // ---- V1.3 P 批：搜索（P3）＋应用清单（P4）＋目标文件位置（P2）----
@@ -217,6 +226,12 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Fluent.Enums.spacing.xl
+        // 【D-MARGIN 口径统一】左右留白 24px（Theme.Constants.contentPadding，
+        // 上游各页 px-6＝24px 同款；本仓 McpPage/SkillsPage 的 toolRow、
+        // ProvidersPage D-MARGIN 均此口径）。为什么加在顶层子项而不是根容器：
+        // ColumnLayout 派生自 Item、**没有 padding 属性**（route-smoke 实测六页
+        // 全报 "Cannot assign to non-existent property rightPadding"）；能承载
+        // padding 的是 Flow/Control 系子项自身，布局子项则用 Layout.* 附件。
 
         // ---- 工具行：应用选择 ＋ 刷新 ＋ 更多 ＋ 新增 ----
         // P4 形态裁决：上游 17 个应用**不是平铺 tab，而是下拉选择器**
@@ -227,6 +242,9 @@ Item {
         // 且省掉了 MCP 工具行那类裁切问题。切换语义不变：onActivated → currentApp
         // → onCurrentAppChanged → refresh()（丢弃过期请求的逻辑原样保留）。
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
             spacing: Fluent.Enums.spacing.xl
 
@@ -304,6 +322,9 @@ Item {
         // role="status"（PromptPageFrame.tsx:210-215，屏幕阅读器用）——本端改为可见
         // 文本，与 MCP 页 G2 的做法一致（那边也是把计数显性化）。
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
             visible: !page.loading && page.loadError === "" && page.prompts.length > 0
             spacing: Fluent.Enums.spacing.m
@@ -340,6 +361,9 @@ Item {
         // 错误状态（P0-A 共用件；文案逐字保留，重试接回原 page.refresh()）
         // 审计①：loadError 源自 catch(e).message（:75/:542）⇒ 机器原文，拆 detail。
         Components.AppErrorNotice {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             visible: page.loadError !== ""
             Layout.fillWidth: true
             message: "加载提示词失败"
@@ -349,24 +373,20 @@ Item {
         }
 
         // 空态（库里真没有条目）
-            // 布局坍缩修复（2026-12-27 指挥官 A 案）：空态是本分支唯一可见内容，
-            // 它不填高 ⇒ ColumnLayout 把余量摊到子项之间、工具行被推到页面中部
-            // （真机量测 skills 首内容带距页头 +282px；结构探针 z-cmp 系列实测
-            // 「根级不可见 filler」无效、「块自身 fillHeight ＋ 首尾弹性垫」有效：
-            // barY 95→0、文案仍居中）。零新增可见元素。
+        // 形态统一 2026-12-28 独立审查 #3：原生 Text 改与 MCP/Skills 同款
+        // Components.EmptyState（带图标、居中成组）。可见条件与文案逐字未动；
+        // 容器 fillHeight＋anchors.centerIn＝A 案防坍缩形态（空态是唯一可见
+        // 内容时工具行不被推到页面中部）。
         Item {
             id: emptyArea
-            visible: !page.loading && page.loadError === "" && page.prompts.length === 0
             Layout.fillWidth: true
             Layout.fillHeight: true
-            implicitHeight: emptyLabel.implicitHeight
+            visible: !page.loading && page.loadError === "" && page.prompts.length === 0
 
-            Text {
-                id: emptyLabel
+            Components.EmptyState {
                 anchors.centerIn: parent
-                text: "还没有提示词，点「添加提示词」新建。"
-                color: Fluent.Enums.secondaryForeground
-                font.pixelSize: Fluent.Enums.typography.body
+                title: "还没有提示词，点「添加提示词」新建。"
+                icon: "Book"
             }
         }
 
@@ -375,6 +395,9 @@ Item {
         // noSearchResults 文案承担「搜不到」的提示——本端把它放在搜索行的计数位上，
         // 见上方 RowLayout，避免两处同时说话）。
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             id: mainArea
             Layout.fillWidth: true
             Layout.fillHeight: true

@@ -153,8 +153,17 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Fluent.Enums.spacing.xl
+        // 【D-MARGIN 口径统一】左右留白 24px（Theme.Constants.contentPadding，
+        // 上游各页 px-6＝24px 同款；本仓 McpPage/SkillsPage 的 toolRow、
+        // ProvidersPage D-MARGIN 均此口径）。为什么加在顶层子项而不是根容器：
+        // ColumnLayout 派生自 Item、**没有 padding 属性**（route-smoke 实测六页
+        // 全报 "Cannot assign to non-existent property rightPadding"）；能承载
+        // padding 的是 Flow/Control 系子项自身，布局子项则用 Layout.* 附件。
 
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
             spacing: Fluent.Enums.spacing.l
 
@@ -209,6 +218,9 @@ Item {
         // 先判 null 再读成员；visible 语义不变（notice 非空已蕴含 switch 非 null，
         // 见 :106-110 的前置判断）。
         Fluent.Label {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             visible: page.claudeLoginNotice !== ""
             text: page.claudeLoginNotice
                   + ((page.claudeLoginSwitch !== null
@@ -225,6 +237,9 @@ Item {
         // 错误态（P0-A 共用件；重试接回原 page.refresh()）
         // 审计①：loadError 源自 catch(e).message（:134）⇒ 机器原文，拆 detail。
         Components.AppErrorNotice {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             visible: page.loadError !== ""
             Layout.fillWidth: true
             message: "加载授权状态失败"
@@ -234,17 +249,14 @@ Item {
         }
 
         // 空态（文案对齐 zh.json authCenter.empty："还没有登录 {{service}} 账号。"）
-        ColumnLayout {
-            id: emptyCol
-            visible: !page.loading && page.loadError === "" && page.accounts.length === 0
-            spacing: Fluent.Enums.spacing.l
+        // 形态统一 2026-12-28 独立审查 #3：旧「fillHeight 块＋单行 Label＋尾部垫」
+        // 令文案偏上、下方全空 → 改与 MCP/Skills 同款 Components.EmptyState
+        // 居中成组。可见条件、svcName 推导与文案逐字未动。
+        Item {
+            id: emptyArea
             Layout.fillWidth: true
-            // 布局坍缩修复（2026-12-27 指挥官 A 案）：空态是本分支唯一可见内容，
-            // 它不填高 ⇒ ColumnLayout 把余量摊到子项之间、工具行被推到页面中部
-            // （真机量测 skills 首内容带距页头 +282px；结构探针 z-cmp 系列实测
-            // 「根级不可见 filler」无效、「块自身 fillHeight ＋ 首尾弹性垫」有效：
-            // barY 95→0、文案仍居中）。零新增可见元素。
             Layout.fillHeight: true
+            visible: !page.loading && page.loadError === "" && page.accounts.length === 0
 
             readonly property string svcName: {
                 for (var i = 0; i < page.providers.length; ++i)
@@ -252,12 +264,18 @@ Item {
                         return page.providers[i].text;
                 return page.currentProvider;
             }
-            Fluent.Label { text: "还没有登录 " + emptyCol.svcName + " 账号。（登录流程本轮未实现。）" }
-            Item { Layout.fillHeight: true }   // layout-collapse-spacer-a
+            Components.EmptyState {
+                anchors.centerIn: parent
+                title: "还没有登录 " + emptyArea.svcName + " 账号。（登录流程本轮未实现。）"
+                icon: "Shield"
+            }
         }
 
         // 账号列表
         ColumnLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             visible: page.loadError === "" && page.accounts.length > 0
             spacing: Fluent.Enums.spacing.m
             Layout.fillWidth: true

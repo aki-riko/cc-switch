@@ -229,8 +229,17 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Fluent.Enums.spacing.xl
+        // 【D-MARGIN 口径统一】左右留白 24px（Theme.Constants.contentPadding，
+        // 上游各页 px-6＝24px 同款；本仓 McpPage/SkillsPage 的 toolRow、
+        // ProvidersPage D-MARGIN 均此口径）。为什么加在顶层子项而不是根容器：
+        // ColumnLayout 派生自 Item、**没有 padding 属性**（route-smoke 实测六页
+        // 全报 "Cannot assign to non-existent property rightPadding"）；能承载
+        // padding 的是 Flow/Control 系子项自身，布局子项则用 Layout.* 附件。
 
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
             spacing: Fluent.Enums.spacing.l
 
@@ -244,6 +253,10 @@ Item {
 
             Fluent.LineEdit {
                 Layout.preferredWidth: 260
+                // 【右缘裁切单·审查 B-1】只写 preferredWidth 挡不住 RowLayout 把
+                // 富余宽度分给本项（实测被拉到 ~1075，占位 Item 反而没吃到）；
+                // 加上限即恢复「260 定宽＋富余留白」的设计意图。
+                Layout.maximumWidth: 260
                 inputType: Fluent.Enums.input.type_search
                 placeholderText: "搜索应用"
                 onTextEdited: page.query = text
@@ -253,6 +266,9 @@ Item {
         }
 
         Fluent.Label {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             text: "在这里选择在侧栏显示哪些应用；点击卡片进入对应供应商页。安装/升级管理见后续版本。"
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
@@ -263,6 +279,9 @@ Item {
         // 错误态（PKG-apps：手拼红字 Label → Components.AppErrorNotice；文案与
         // 可见性条件不变；原有重试按钮走共用件 retryText（接线 page.load() 不变））
         ColumnLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             visible: page.loadError !== ""
             spacing: Fluent.Enums.spacing.l
             Layout.fillWidth: true
@@ -280,6 +299,9 @@ Item {
 
         // 空态
         Fluent.Label {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             visible: !page.loading && page.loadError === "" && page.filtered.length === 0
             text: page.query.trim() !== "" ? "没有匹配的应用。" : "应用目录为空。"
             customTextColor: Fluent.Enums.secondaryForeground
@@ -287,6 +309,9 @@ Item {
 
         // 卡片网格（Flow 自动换行）
         Fluent.ScrollArea {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: page.loadError === "" && page.filtered.length > 0

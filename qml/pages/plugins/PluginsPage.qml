@@ -438,29 +438,38 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Theme.Constants.spacing.l
+        // 【D-MARGIN 口径统一】根容器一次性补左右内边距（Theme.Constants.contentPadding
+        // ＝Enums.spacing.xxxl＝24px，上游各页 px-6＝24px 同款；本仓 McpPage toolRow、
+        // ProvidersPage D-MARGIN、Prompts/Sessions/Auth/Apps 均同此口径）。
+        // 原先各行零散写 spacing.xxl(20) 或干脆不写 ⇒ 同页三行三种边距、右缘触底
+        // （审查 B-1/B-2）。改由根统一承担后，行级 margin 全部移除避免叠加。
+        // 【D-MARGIN 口径统一】左右留白 24px（Theme.Constants.contentPadding，
+        // 上游各页 px-6＝24px 同款；本仓 McpPage/SkillsPage 的 toolRow、
+        // ProvidersPage D-MARGIN 均此口径）。为什么加在顶层子项而不是根容器：
+        // ColumnLayout 派生自 Item、**没有 padding 属性**（route-smoke 实测六页
+        // 全报 "Cannot assign to non-existent property rightPadding"）；能承载
+        // padding 的是 Flow/Control 系子项自身，布局子项则用 Layout.* 附件。
 
         // ==================== 页头 ====================
+        // ⚠ 2026-12-28 UI 缺陷单：本块原自带「插件」type_title 大标题＋副题，
+        //   而壳层 AppPageHeader（AppShell.qml:708-714 headerFor → plugins:"插件"）
+        //   已渲染同名页头 ⇒ 页面内再放大号标题＝重复且顶格（用户截图指认）。
+        //   处置＝删页内标题列，保留副题说明行（壳层无此行）；视图切换按钮组
+        //   原位保留。
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.Constants.spacing.xxl
-            Layout.rightMargin: Theme.Constants.spacing.xxl
             Layout.topMargin: Theme.Constants.spacing.l
             spacing: Theme.Constants.spacing.m
 
-            ColumnLayout {
-                spacing: 2
-                Fluent.Label {
-                    text: Theme.I18n.tr("pluginsPage.title", "插件")
-                    type: Fluent.Enums.label.type_title
-                    color: Fluent.Enums.textColor.primary
-                }
-                // V1.3 L 批第二批（L7）：文案键按应用功能位二选一、显示名用品牌名。
-                // gateway 类应用（openclaw）的提示与 session 类不同。
-                Fluent.Label {
-                    text: page._restartNote()
-                    type: Fluent.Enums.label.type_caption
-                    color: Fluent.Enums.textColor.secondary
-                }
+            // V1.3 L 批第二批（L7）：文案键按应用功能位二选一、显示名用品牌名。
+            // gateway 类应用（openclaw）的提示与 session 类不同。
+            Fluent.Label {
+                text: page._restartNote()
+                type: Fluent.Enums.label.type_caption
+                color: Fluent.Enums.textColor.secondary
             }
             Item { Layout.fillWidth: true }
 
@@ -507,9 +516,10 @@ Item {
         // 已满（应用按钮 ＋ 三视图 ＋ 重试），单独一行放在其下——与 MCP G2／Prompts P3
         // 两页的同款处理。计数文案键已在仓：有词→countFiltered{shown,count}，无词→count。
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.Constants.spacing.xxl
-            Layout.rightMargin: Theme.Constants.spacing.xxl
             visible: page.view !== "marketplaces"
             spacing: Theme.Constants.spacing.m
 
@@ -546,6 +556,9 @@ Item {
         // V1.3 L 批第二批：7 个按钮挤不下一行，改用 ComboBox（与 Prompts 页同批同款）。
         // model 用字符串数组（ProviderFormDialog.qml:289-293 先例），不假设对象形状。
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
             spacing: Theme.Constants.spacing.m
 
@@ -577,6 +590,9 @@ Item {
 
     // ==================== 内容区 ====================
         Flickable {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             id: contentFlick
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -633,8 +649,6 @@ Item {
                 // ⚠ 可见性条件逐字保留（含 && !page._cliMissing）。
                 Components.AppErrorNotice {
                     Layout.fillWidth: true
-                    Layout.leftMargin: Theme.Constants.spacing.xxl
-                    Layout.rightMargin: Theme.Constants.spacing.xxl
                     visible: page.errorMessage !== "" && !page._cliMissing
                     message: Theme.I18n.fmt("pluginsPage.loadFailed", { app: page.appType })
                     detail: page.errorMessage
@@ -648,8 +662,6 @@ Item {
                 // severity:"error" ⇒ 底色由淡黄转淡红。文案/可见性/重试接线逐字不变。
                 Components.AppErrorNotice {
                     Layout.fillWidth: true
-                    Layout.leftMargin: Theme.Constants.spacing.xxl
-                    Layout.rightMargin: Theme.Constants.spacing.xxl
                     visible: page.actionError !== ""
                     // 原块底色是 getBgColor("warning") ⇒ 覆写 severity 保观感（红线 22）
                     severity: "warning"
@@ -736,8 +748,6 @@ Item {
                         required property var modelData
                         readonly property var entry: modelData
                         Layout.fillWidth: true
-                        Layout.leftMargin: Theme.Constants.spacing.xxl
-                        Layout.rightMargin: Theme.Constants.spacing.xxl
                         color: Fluent.Enums.cardColor
                         implicitHeight: row.implicitHeight + Theme.Constants.spacing.l
 
@@ -837,8 +847,6 @@ Item {
                 // PKG-plugins：同①换 AppErrorNotice（标题句 message＋原文 detail＋retryText）。
                 Components.AppErrorNotice {
                     Layout.fillWidth: true
-                    Layout.leftMargin: Theme.Constants.spacing.xxl
-                    Layout.rightMargin: Theme.Constants.spacing.xxl
                     visible: page.view === "discover" && page.catalogError !== ""
                     message: Theme.I18n.tr("pluginsPage.catalogLoadFailed", "读取市场目录失败")
                     detail: page.catalogError
@@ -900,8 +908,6 @@ Item {
                         required property var modelData
                         readonly property var entry: modelData
                         Layout.fillWidth: true
-                        Layout.leftMargin: Theme.Constants.spacing.xxl
-                        Layout.rightMargin: Theme.Constants.spacing.xxl
                         color: Fluent.Enums.cardColor
                         implicitHeight: catRow.implicitHeight + Theme.Constants.spacing.l
 
@@ -990,8 +996,6 @@ Item {
                 // PKG-plugins：同①换 AppErrorNotice。
                 Components.AppErrorNotice {
                     Layout.fillWidth: true
-                    Layout.leftMargin: Theme.Constants.spacing.xxl
-                    Layout.rightMargin: Theme.Constants.spacing.xxl
                     visible: page.view === "marketplaces" && page.marketsError !== ""
                     message: Theme.I18n.tr("pluginsPage.marketsLoadFailed", "读取插件市场失败")
                     detail: page.marketsError
@@ -1011,8 +1015,6 @@ Item {
                 // ---- 市场视图：工具行（添加市场 ＋ 刷新市场）----
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.leftMargin: Theme.Constants.spacing.xxl
-                    Layout.rightMargin: Theme.Constants.spacing.xxl
                     visible: page.view === "marketplaces"
                     spacing: Theme.Constants.spacing.m
 
@@ -1043,7 +1045,6 @@ Item {
                 // 「正在下载市场仓库」等待提示（上游 :1017-1021；仓库大时最长 5 分钟）
                 Fluent.Label {
                     visible: page.addingMarket
-                    Layout.leftMargin: Theme.Constants.spacing.xxl
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                     type: Fluent.Enums.label.type_caption
@@ -1053,8 +1054,6 @@ Item {
                 // 增删失败文案（命令未注册时也会走到这里——照实显示后端原文）
                 Fluent.Label {
                     visible: page.marketActionError !== ""
-                    Layout.leftMargin: Theme.Constants.spacing.xxl
-                    Layout.rightMargin: Theme.Constants.spacing.xxl
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                     type: Fluent.Enums.label.type_caption
@@ -1099,8 +1098,6 @@ Item {
                         required property var modelData
                         readonly property var market: modelData
                         Layout.fillWidth: true
-                        Layout.leftMargin: Theme.Constants.spacing.xxl
-                        Layout.rightMargin: Theme.Constants.spacing.xxl
                         color: Fluent.Enums.cardColor
                         implicitHeight: mktRow.implicitHeight + Theme.Constants.spacing.l
 
@@ -1161,12 +1158,14 @@ Item {
                 // ---- 市场行摘要（已安装视图底部的旧有入口，保持不动）----
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.leftMargin: Theme.Constants.spacing.xxl
-                    Layout.rightMargin: Theme.Constants.spacing.xxl
                     visible: page.view === "installed"
                         && !page.loading && page.errorMessage === "" && page.marketplaces !== null
 
                     Fluent.Label {
+                        // RowLayout 默认顶端对齐：32px 高的按钮与单行文字同行时
+                        // 文字贴顶、按钮垂直居中 ⇒ 「1 市场」与右侧按钮错位
+                        // （用户截图指认）。钉到垂直中心。
+                        Layout.alignment: Qt.AlignVCenter
                         text: (page.marketplaces || []).length + " " + Theme.I18n.tr("pluginsPage.viewMarketplaces", "市场")
                         type: Fluent.Enums.label.type_body_strong
                         color: Fluent.Enums.textColor.primary

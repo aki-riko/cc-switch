@@ -27,6 +27,16 @@ Item {
     property string loadError: ""
     property bool loading: false
     property string importResult: ""    // 导入默认配置的结果提示
+    // 取证入口（2026-12-28 UI 缺陷单）：壳 proxySetProperty 赋非空串即打开新增
+    // 表单对话框（route-smoke/snap-seq 下无点击通道，对话框像素取证用）。
+    // 正常用户路径不受影响；宿主探针读完可复位。
+    property string probeOpenForm: ""
+    onProbeOpenFormChanged: {
+        if (probeOpenForm !== "") {
+            formDialog.openFor(null, page.currentApp)
+            probeOpenForm = ""
+        }
+    }
     // 库里读不出来的条目（UnreadableEntry {id,name,error}）：不在 providers 里，只能删除
     property var unreadable: []
     // V1.3 H 批引入：设为默认模型的成功/失败提示（照本页既有 Toast 惯例，
@@ -399,27 +409,49 @@ Item {
         ColumnLayout {
             visible: !page.loading && page.loadError === "" && page.providers.length === 0
                      && page.unreadable.length === 0
-            spacing: Fluent.Enums.spacing.l
+            spacing: Fluent.Enums.spacing.s
             Layout.fillWidth: true
-            // 布局坍缩修复（2026-12-27 指挥官 A 案）：空态是本分支唯一可见内容，
-            // 它不填高 ⇒ ColumnLayout 把余量摊到子项之间、工具行被推到页面中部
-            // （真机量测 skills 首内容带距页头 +282px；结构探针 z-cmp 系列实测
-            // 「根级不可见 filler」无效、「块自身 fillHeight ＋ 首尾弹性垫」有效：
-            // barY 95→0、文案仍居中）。零新增可见元素。
+            // 空态成组居中（2026-12-28 UI 缺陷单）：旧形态「fillHeight 块＋首尾
+            // 弹性垫」把两条文案撕开贴向上下缘（用户截图：主文案顶在 tab 下方、
+            // 提示文案孤悬页面中部）。改为「上下弹性垫夹住一个固定高的内组」：
+            // 垫吸走全部余量、内组两行文案按 spacing.s 成组、水平居中于内容区。
+            // 零新增可见元素；A 案的防坍缩语义（块自身 fillHeight）保留。
             Layout.fillHeight: true
             Layout.leftMargin: Theme.Constants.contentPadding
             Layout.rightMargin: Theme.Constants.contentPadding
-
-            // 手拼空态两行 Label 保留：本处是「有操作指引」的空态（告诉用户下一步点
-            // 「添加」或「导入默认配置」），Components.EmptyState 是无动作的整页占位；
-            // 换成它要新增按钮区＝改交互，属 API/行为变更，留待试点定稿后单独一轮。
-            Fluent.Label { text: "还没有供应商" }
-            Item { Layout.fillHeight: true }   // layout-collapse-spacer-b
-            Fluent.Label {
-                text: "可点「添加」新建，或「导入默认配置」把现有配置导入。"
-                customTextColor: Fluent.Enums.secondaryForeground
+            Item { Layout.fillHeight: true }
+            // ⚠ a1280b 实测教训（两轮）：①ColumnLayout＋AlignHCenter 无效——
+            //   Fluent.Label 是 Text 子类（Label.qml:14），Qt Layout 给非 Layout
+            //   项的 alignment 对 Text 不起居中作用，且 Label 继承的 fillWidth
+            //   让它撑满后文字仍左贴；②普通 Item＋anchors.horizontalCenter 同样
+            //   无效（本宿主 cxx-qt 渲染路径下 a1280b 与 a1280 md5 相同＝改动
+            //   未产生像素差）。可用的形态＝**Text 自身水平对齐**：Fluent.Text
+            //   （原生 Text）设 horizontalAlignment: Text.AlignHCenter ＋ 满宽，
+            //   文字在自身宽度内居中——与 EmptyDataState.qml:57 库内同款写法。
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Fluent.Enums.spacing.s
+                // 手拼空态两行文案保留：本处是「有操作指引」的空态（告诉用户
+                // 下一步点「添加」或「导入默认配置」），Components.EmptyState 是
+                // 无动作的整页占位；换成它要新增按钮区＝改交互，留待单独一轮。
+                // ⚠ 用原生 Text（Fluent 模块 qmldir 无 Text 导出）＋水平对齐；
+                //   颜色/字号取与旧 Fluent.Label 相同的 token。
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "还没有供应商"
+                    color: Fluent.Enums.textColor.primary
+                    font.pixelSize: Fluent.Enums.typography.body
+                }
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "可点「添加」新建，或「导入默认配置」把现有配置导入。"
+                    color: Fluent.Enums.secondaryForeground
+                    font.pixelSize: Fluent.Enums.typography.caption
+                }
             }
-            Item { Layout.fillHeight: true }   // layout-collapse-spacer-c
+            Item { Layout.fillHeight: true }
         }
 
         // Codex 旧客户端提示条（上游 SwitchModePanel.tsx:537-552 notices 槽的第一席：

@@ -625,6 +625,16 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Theme.Constants.spacing.l
+        // 【D-MARGIN 口径统一】根容器一次性补左右内边距＝contentPadding(24)，
+        // 与 Prompts/Sessions/Auth/Apps/Plugins 及 McpPage/ProvidersPage 同口径
+        // （上游各页 px-6＝24px）。原筛选行的 spacing.xxl(20) margin 与之不齐，
+        // 改由根统一承担后移除行级值，避免叠加。
+        // 【D-MARGIN 口径统一】左右留白 24px（Theme.Constants.contentPadding，
+        // 上游各页 px-6＝24px 同款；本仓 McpPage/SkillsPage 的 toolRow、
+        // ProvidersPage D-MARGIN 均此口径）。为什么加在顶层子项而不是根容器：
+        // ColumnLayout 派生自 Item、**没有 padding 属性**（route-smoke 实测六页
+        // 全报 "Cannot assign to non-existent property rightPadding"）；能承载
+        // padding 的是 Flow/Control 系子项自身，布局子项则用 Layout.* 附件。
 
         // ==================== 筛选行 ====================
         // 形态照上游 UsageDashboard.tsx 的页头/筛选行二分（用户 2026-12-26 批准
@@ -639,10 +649,11 @@ Item {
         // ⚠ 与改造前的差异：原先标题占左侧、筛选靠右（Item fillWidth 撑开）；现在整行
         //   左对齐——这是用户批准的既有视觉变更。
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             id: filterRow
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.Constants.spacing.xxl
-            Layout.rightMargin: Theme.Constants.spacing.xxl
             Layout.topMargin: Theme.Constants.spacing.l
             spacing: Theme.Constants.spacing.m
 
@@ -725,6 +736,9 @@ Item {
         // Flickable 而非 ScrollView：本项目 qml 树无 QtQuick.Controls 导入先例，
         // Qt 6 Controls 的 ScrollView 是 Basic 样式控件；用内置 Flickable + 滚动条最小化。
         Flickable {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             id: contentFlick
             Layout.fillWidth: true
             // 🔴 空态时连布局位置一起让出：Qt Quick Layout **不跳过 visible=false 的子项**
@@ -1370,6 +1384,9 @@ Item {
         // 与之配对：contentCol 的 `visible: !page.isEmpty`（:674）让两者互斥，
         // 否则会出现"引导浮在指标卡之上"的叠加态（同一轮截图抓到的第一个缺陷）。
         Item {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             id: emptyStateHost
             Layout.fillWidth: true
             // 纯 Layout 属性、不用 anchors（宿主是页面根 ColumnLayout，托管项挂 anchors

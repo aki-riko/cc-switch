@@ -1025,8 +1025,17 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Fluent.Enums.spacing.xl
+        // 【D-MARGIN 口径统一】左右留白 24px（Theme.Constants.contentPadding，
+        // 上游各页 px-6＝24px 同款；本仓 McpPage/SkillsPage 的 toolRow、
+        // ProvidersPage D-MARGIN 均此口径）。为什么加在顶层子项而不是根容器：
+        // ColumnLayout 派生自 Item、**没有 padding 属性**（route-smoke 实测六页
+        // 全报 "Cannot assign to non-existent property rightPadding"）；能承载
+        // padding 的是 Flow/Control 系子项自身，布局子项则用 Layout.* 附件。
 
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
             spacing: Fluent.Enums.spacing.l
 
@@ -1087,6 +1096,9 @@ Item {
 
         // 索引进度提示（上游 SessionManagerPage.tsx:1521-1533：有查询词且索引在跑时显示）
         Fluent.Label {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             visible: page.query.trim() !== "" && page._indexingLabel !== ""
             text: page._indexingLabel
             font.pixelSize: Fluent.Enums.typography.captionCompact
@@ -1096,6 +1108,9 @@ Item {
 
         // 错误态（真实 backend 未注册命令时显示这里）
         ColumnLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             visible: page.loadError !== ""
             spacing: Fluent.Enums.spacing.l
             Layout.fillWidth: true
@@ -1114,6 +1129,9 @@ Item {
 
         // 空态（上游 :1061-1105 三分支：正文搜索失败 / 已开启的零命中 / 未开启）
         ColumnLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             visible: !page.loading && page.loadError === "" && page.filtered.length === 0
                      && page.query.trim() !== ""
             spacing: Fluent.Enums.spacing.s
@@ -1168,16 +1186,27 @@ Item {
             }
         }
 
-        // 无查询词时的空态（保持原样）
-        Fluent.Label {
+        // 无查询词时的空态（形态统一 2026-12-28 独立审查 #3：单 Label 孤悬左上角
+        // → 与 MCP/Skills 同款 Components.EmptyState 居中成组。可见条件与文案
+        // 逐字未动；容器 fillHeight＋首尾弹性垫＝A 案防坍缩形态，照抄本仓
+        // ProvidersPage/AuthPage 的空态块结构。）
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             visible: !page.loading && page.loadError === "" && page.filtered.length === 0
                      && page.query.trim() === ""
-            text: "还没有会话记录。"
-            customTextColor: Fluent.Enums.secondaryForeground
+            Components.EmptyState {
+                anchors.centerIn: parent
+                title: "还没有会话记录。"
+                icon: "History"
+            }
         }
 
         // 主区：左列表右详情
         RowLayout {
+            // D-MARGIN（右缘裁切单·审查 B-1）
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: page.loadError === ""
