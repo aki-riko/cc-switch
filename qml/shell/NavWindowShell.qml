@@ -574,6 +574,9 @@ QtObject {
             // 面板折叠钮（leftPaneToggleButton），导致标题压住折叠钮。左导航常驻展开，
             // 折叠钮无业务依赖（项目内零引用）⇒ 关闭折叠钮，保留返回键，标题自然让位。
             _leftPaneToggleVisible: false
+            // 【去掉标题栏搜索框】用户裁决：左侧导航已有搜索功能，标题栏中间不再放库内置搜索框
+            // （WindowsLeftNavigation.qml:164 默认挂 LocalSearchBar；WindowsCoreFrame 按 null 则不加载）。
+            titleBarCenterContent: null
             splashEnabled: false
             // 【转圈卡顿优化·实测选型】保持懒加载（内存友好），但把视觉时长压到原生最小：
             // lazyAnimationType=none ⇒ 跳过 cover(420ms)+circle reveal(500ms)≈920ms 的过场动画，
