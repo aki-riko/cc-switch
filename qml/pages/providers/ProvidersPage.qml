@@ -336,6 +336,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Fluent.Enums.spacing.xl
+        Layout.topMargin: Theme.Constants.contentPadding
 
         RowLayout {
             Layout.fillWidth: true

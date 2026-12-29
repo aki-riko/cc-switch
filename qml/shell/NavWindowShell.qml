@@ -1,12 +1,12 @@
-// NavWindowShell — 主窗口迁移目标壳：PrismQML `_internal` 的 WindowsSplit 整套导航窗口。
+// NavWindowShell — 主窗口迁移目标壳：PrismQML `_internal` 的 WindowsLeftNavigation 左侧常驻导航窗口（用户裁决 2026-12-29，替换原 WindowsSplit）。
 //
 // 背景（指挥官 2026-12-27 裁决）：用户真机看图指出主窗口没有圆角/DWM 阴影/过渡动画/
 // 系统按钮，根因是 AppShellWindow.qml:16 用的 FramelessWindowCore 是登录窗级轻量壳
-// （上游 FramelessWindowCore.qml:10-36 自述）。裁定「换整套导航窗口」＝ WindowsSplit。
+// （上游 FramelessWindowCore.qml:10-36 自述）。裁定「换整套导航窗口」＝ WindowsSplit；2026-12-29 用户二次裁决改为左侧常驻展开导航 WindowsLeftNavigation。
 //
 // 形态（与 AppShellWindow 相同的 QtObject 根＋内含可见窗口）：
-//   · WindowsSplit 是 Window 派生（NavigationWindowCore→WindowsCore→Window），
-//     QtObject 根里必须经 Component{FI.WindowsSplit{}} + createObject(root) 创建
+//   · WindowsLeftNavigation 继承 NavigationWindowCore→WindowsCore→Window，同为 Window 派生（NavigationWindowCore→WindowsCore→Window），
+//     QtObject 根里必须经 Component{FI.WindowsLeftNavigation{}} + createObject(root) 创建
 //     ——直接属性绑定会撞 WindowsCore.qml:18 的 default property alias（实测报
 //     "Cannot assign to non-existent default property"，_scratch 探针 abs9/abs11）。
 //   · _internal 导入用选项 (iv) `qrc:/qt/qml/PrismQML/_internal`（2026-12-27 验收通过：
@@ -21,7 +21,7 @@
 //   · closeRequestHideOnly=true（关闭即隐藏；默认 false 会真关应用——WindowsCore.qml:26）
 //
 // 页头策略（用户 2026-12-29 裁决）：不设内容区顶部横条，页标题合并进窗口标题栏
-// （原生 windowTitle/titleBarCenterContent 通道，见 winComp.windowTitle 动态绑定）。
+// （左导航形态标题栏由 leftTitleText 直绑 windowTitle，见 _internal/WindowsCoreFrame.qml:250-268；壳层绑定链不变）。
 // 侧栏展开为库原生覆盖抽屉（内容不让位、亚克力快照库自管），壳层零 hack。
 //
 // 删除项（裁决 d）：_syncNavHighlight / _bottomPageKeyMap 不再需要——库自带全套：
@@ -373,7 +373,7 @@ QtObject {
 
     property string _lastSelfTest: ""
 
-    /// 窗口标题写口（App.qml setWindowTitle 用）。WindowsSplit 本身即 Window，
+    /// 窗口标题写口（App.qml setWindowTitle 用）。WindowsLeftNavigation 继承的窗口本体即 Window，
     /// 无旧壳那层 `.window` 中间对象，故用函数而不是属性别名。
     function setWindowTitleText(title) {
         if (!shell._winRef) return
@@ -448,7 +448,7 @@ QtObject {
     }
 
     /// 给已加载页面的 configImported 信号接线（替代旧壳的内联 handler）。
-    /// 为什么需要：WindowsSplit 的页面由 pageSources 经 Loader 创建，壳拿不到
+    /// 为什么需要：WindowsLeftNavigation 的页面由 pageSources 经 Loader 创建，壳拿不到
     /// 页面实例的直接引用，旧壳 `SettingsPage { onConfigImported: … }` 那种内联
     /// 写法无处安放 ⇒ 不接线则 configImported 永远发不出来（实测 sig 计数恒 0）。
     /// 判据用「该对象上确有 configImported 成员」，而不是类名匹配——后者要壳认识
@@ -457,7 +457,7 @@ QtObject {
     function _wirePageSignals(stackedWidget) {
         if (!stackedWidget) return 0
         // ⚠ 为什么遍历子树而不是 _loaders（2026-12-27 实测坐实）：
-        // WindowsSplit 的页面由 StackedSourcePages 的 Repeater→sourceLoader 创建
+        // WindowsLeftNavigation 的页面由 StackedSourcePages 的 Repeater→sourceLoader 创建
         // （StackedSourcePages.qml:60-70），那批 Loader **不是** StackedWidget._loaders
         // ——按 _loaders 找页面时 SettingsPage 根本不在其中（实测：settings 导航后
         // _loaders 前 4 项是 [ProvidersPage,-,-,-]，SettingsPage 出现在全子树深度 3）。
@@ -520,7 +520,7 @@ QtObject {
         s += ((_probeCounts["configImported"] || 0))
         if (shell._lastSelfTest.length > 0) s += ";selftest=" + shell._lastSelfTest
         // 内容区宽（替代旧壳 appShellContentColumn.width 的读数口）。
-        // WindowsSplit 的内容容器就是承载 StackedWidget 的那一项，故取它的宽度；
+        // WindowsLeftNavigation 的内容容器就是承载 StackedWidget 的那一项，故取它的宽度；
         // 同时回报窗口总宽，便于判断内容区是否被导航面板挤窄。
         s += ";cw=" + Math.round(st ? st.width : -1)
         s += ";ww=" + Math.round(w ? w.width : -1)
@@ -547,18 +547,27 @@ QtObject {
 
     // ==================== 窗口装配 ====================
     property var winComp: Component {
-        FI.WindowsSplit {   // qmscope-exempt（FI＝待填的 _internal 导入前缀，门禁只见占位注释里的 import 行被注释掉；WindowsSplit 声明在 _internal/WindowsSplit.qml:14）
+        FI.WindowsLeftNavigation {   // qmscope-exempt（FI＝_internal 导入前缀；WindowsLeftNavigation 声明在 _internal/WindowsLeftNavigation.qml:16。用户裁决 2026-12-29：侧栏换成左侧常驻导航，替换原 WindowsSplit）
             id: navWin
             objectName: "navWindowRoot"
             width: 1200
             height: 800
             minimumWidth: 900
             minimumHeight: 600
-            // 【页标题合并进标题栏·用户裁决】内容区顶部横条已撤；标题随导航当前页
-            // 动态变化（shell._navWindowTitle：app:*→应用名＋「供应商」副题，全局页→词典
-            // nav.* 文案），与旧壳 AppShell headerFor 语义对齐。原生标题栏自带图标位
-            // （WindowsCore.titleIcon/windowIcon，本壳未设⇒无图标行），换肤按钮不进
-            // captionAction——用户裁决仅合并标题，不动右侧系统按钮区。
+            // 【左导航形态实况】WindowsLeftNavigation 是 WinUI Left 左侧常驻导航：
+            // ·原标题文本仍渲染——leftTitleText 直绑 control.windowTitle
+            //   （_internal/WindowsCoreFrame.qml:250-268，无 visible 覆盖，仅弹省略号），
+            //   壳层动态标题绑定链路不变、视觉生效；但标题栏中间固定放库内置搜索框
+            //   （WindowsLeftNavigation.qml:164 titleBarCenterContent），标题区空间
+            //   被压缩到返回键+切换钮右侧的窄条，长标题会截断——如需完整标题请知悉。
+            // ·展开态导航面板不再叠加亚克力快照（原 WindowsSplit 展开时 grabAndBlur
+            //   整块左侧内容做模糊底，_internal/WindowsSplit.qml:176-189）：左导航
+            //   背景直接用实色 Enums.backgroundColor（WindowsLeftNavigation.qml:76），
+            //   用户报的「每项背后灰圆角块透页面内容」观感随组件换装天然消除。
+            // ·选中样式为库中性款（ToggleNavigationBarItem.qml:56-66：选中项静态浅灰底
+            //   +宿主强调竖条，未选中透明），只有当前页一项高亮，符合裁决。
+            // ·内容区顶部自带与标题栏等高的间距（WindowsLeftNavigation.qml:95
+            //   anchors.topMargin: titleBarHeight），无需壳层再加顶距。
             windowTitle: shell._navWindowTitle
             splashEnabled: false
             // 【转圈卡顿优化·实测选型】保持懒加载（内存友好），但把视觉时长压到原生最小：
@@ -597,7 +606,7 @@ QtObject {
             closeRequestHideOnly: true
 
             // pageProperties 注入必须在 stackedWidget 就绪后（裁决 b）——
-            // NavigationWindowCore.qml:27 公开属性、WindowsSplit.qml:71 赋值，
+            // NavigationWindowCore.qml:27 公开属性、WindowsLeftNavigation.qml:112 赋值，
             // 用 onStackedWidgetChanged 事件而不是定时器碰运气。
             // 三个 app:* 槽共用 ProvidersPage，靠 slotAppId 区分广播过滤
             // （ProvidersPage.qml:22-24 声明、app-slot-changed handler 消费）。
@@ -621,7 +630,7 @@ QtObject {
                     stackedWidget.pageLoaded.connect(function () {
                         shell._wirePageSignals(stackedWidget)
                     })
-                }  // qmscope-exempt（stackedWidget 是 NavigationWindowCore.qml:27 的公开属性，经 WindowsSplit.qml:71 别名暴露；跨文件成员静态不可判）
+                }  // qmscope-exempt（stackedWidget 是 NavigationWindowCore.qml:27 的公开属性，经 WindowsLeftNavigation.qml:112 window.stackedWidget=item.stackAlias 赋值暴露；跨文件成员静态不可判）
                 // 页面内 configImported 上行的中转：SettingsPage 发信号 →
                 // 此处经壳信号透传给根（App.qml 接线不变）。
                 // TODO(迁移联调): SettingsPage 实例对壳不可见（Loader 内），

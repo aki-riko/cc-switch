@@ -504,6 +504,7 @@ Item {
     // ==================== Content 内容 ====================
     ColumnLayout {
         anchors.fill: parent
+        Layout.topMargin: Theme.Constants.contentPadding
         spacing: 0
 
         // ---- 工具行：app tab + 全部启停 + 新增 ----

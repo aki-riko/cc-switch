@@ -437,6 +437,7 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
+        Layout.topMargin: Theme.Constants.contentPadding
         spacing: Theme.Constants.spacing.l
         // 【D-MARGIN 口径统一】根容器一次性补左右内边距（Theme.Constants.contentPadding
         // ＝Enums.spacing.xxxl＝24px，上游各页 px-6＝24px 同款；本仓 McpPage toolRow、

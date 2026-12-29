@@ -152,6 +152,7 @@ Item {
     // ==================== UI ====================
     ColumnLayout {
         anchors.fill: parent
+        Layout.topMargin: Theme.Constants.contentPadding
         spacing: Fluent.Enums.spacing.xl
         // 【D-MARGIN 口径统一】左右留白 24px（Theme.Constants.contentPadding，
         // 上游各页 px-6＝24px 同款；本仓 McpPage/SkillsPage 的 toolRow、

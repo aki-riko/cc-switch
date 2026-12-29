@@ -680,6 +680,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Theme.Constants.spacing.s
+        Layout.topMargin: Theme.Constants.contentPadding
 
         // ---- 顶部工具栏：整宽 Flow，放不下换行（按钮顺序/文案/功能不变）----
         Flow {

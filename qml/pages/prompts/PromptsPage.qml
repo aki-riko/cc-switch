@@ -240,6 +240,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: Fluent.Enums.spacing.xl
+        Layout.topMargin: Theme.Constants.contentPadding
         // 【D-MARGIN 口径统一】左右留白 24px（Theme.Constants.contentPadding，
         // 上游各页 px-6＝24px 同款；本仓 McpPage/SkillsPage 的 toolRow、
         // ProvidersPage D-MARGIN 均此口径）。为什么加在顶层子项而不是根容器：

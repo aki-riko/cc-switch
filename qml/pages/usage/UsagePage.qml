@@ -624,6 +624,7 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
+        Layout.topMargin: Theme.Constants.contentPadding
         spacing: Theme.Constants.spacing.l
         // 【D-MARGIN 口径统一】根容器一次性补左右内边距＝contentPadding(24)，
         // 与 Prompts/Sessions/Auth/Apps/Plugins 及 McpPage/ProvidersPage 同口径

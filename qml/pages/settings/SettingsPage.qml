@@ -1549,6 +1549,7 @@ Item {
     // ==================== Content 内容 ====================
     ColumnLayout {
         anchors.fill: parent
+        Layout.topMargin: Theme.Constants.contentPadding
         spacing: 0
 
         Fluent.ScrollArea {
