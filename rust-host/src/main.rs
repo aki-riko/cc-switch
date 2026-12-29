@@ -3161,23 +3161,16 @@ fn snap_seq_drive(
             let gap = now.duration_since(last_beat).as_millis();
             worst_gap = worst_gap.max(gap.min(u64::MAX as u128) as u64);
             last_beat = now;
-            // 就绪信号＝geometryProbe 载体的 cur= 字段（route-smoke 同款读法）：
-            // invoke 壳的 layoutDiagnostics 后泵 200ms 让壳写完载体，再扫壳直接
-            // 子项找 objectName 前缀 geo= 的载体读 value。先泵再 invoke——不泵则
-            // QML 线程来不及处理导航、载体恒为 created stack=NULL。
-            let shell_for_invoke = root.find_child_by_name("appShellRoot");
+            // Offscreen-safe readiness poll: read geometryProbe.value directly
+            // without invoking layoutDiagnostics (which deadlocks on offscreen
+            // due to QEventDispatcherWin32 window handle failure). Fall back to
+            // currentKey attribute as secondary signal.
+            let shell_for_poll = root.find_child_by_name("appShellRoot");
             let mut geo_now = String::new();
-            if let Some(shell) = &shell_for_invoke {
-                if shell.invoke("layoutDiagnostics") {
-                    wait_ms(app, 200);
-                    geo_now = (0..shell.child_count()).find_map(|index| {
-                        shell.child_at(index).and_then(|child| {
-                            let name = child.object_name();
-                            name.starts_with("geo=").then(|| {
-                                child.property_string("value").unwrap_or_default()
-                            })
-                        })
-                    }).unwrap_or_default();
+            if let Some(shell) = &shell_for_poll {
+                geo_now = shell.property_string("geometryProbe").unwrap_or_default();
+                if geo_now.is_empty() {
+                    geo_now = shell.property_string("currentKey").unwrap_or_default();
                 }
             }
             if geo_now.contains("stack=NULL") {
