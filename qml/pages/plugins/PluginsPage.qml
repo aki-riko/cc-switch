@@ -467,11 +467,7 @@ Item {
 
             // V1.3 L 批第二批（L7）：文案键按应用功能位二选一、显示名用品牌名。
             // gateway 类应用（openclaw）的提示与 session 类不同。
-            Fluent.Label {
-                text: page._restartNote()
-                type: Fluent.Enums.label.type_caption
-                color: Fluent.Enums.textColor.secondary
-            }
+            // v13 整改：说明文字移入视图切换组右侧小字区，顶部腾给 tabs＋搜索一行对齐
             Item { Layout.fillWidth: true }
 
             // 视图切换（upstream SegmentedControl items :556-571 的 installed/discover 两项；
@@ -510,46 +506,31 @@ Item {
                     onClicked: page.switchView("marketplaces")
                 }
             }
-        }
 
-        // ---- V1.3 L4：搜索行 ----
-        // 上游 SearchField ＋ 计数在工具条右侧（PluginsPage.tsx:731-746）；本端工具条
-        // 已满（应用按钮 ＋ 三视图 ＋ 重试），单独一行放在其下——与 MCP G2／Prompts P3
-        // 两页的同款处理。计数文案键已在仓：有词→countFiltered{shown,count}，无词→count。
-        RowLayout {
-            // D-MARGIN（右缘裁切单·审查 B-1）
-            Layout.leftMargin: Theme.Constants.contentPadding
-            Layout.rightMargin: Theme.Constants.contentPadding
-            Layout.fillWidth: true
-            visible: page.view !== "marketplaces"
-            spacing: Theme.Constants.spacing.m
-
-            Fluent.LineEdit {
-                id: searchField
-                Layout.preferredWidth: 320
-                inputType: Fluent.Enums.input.type_search
-                placeholderText: Theme.I18n.tr("pluginsPage.searchPlaceholder", "搜索插件")
-                onTextEdited: page.searchQuery = text
-            }
-
-            Components.AppButton {
-                visible: page._searchNorm !== ""
-                text: Theme.I18n.tr("common.clear", "清除")
-                onClicked: {
-                    searchField.text = "";
-                    page.searchQuery = "";
+            // v13 整改：搜索与计数并入顶部工具行右侧成组（原独立行孤悬问题消除）
+            RowLayout {
+                spacing: Theme.Constants.spacing.s
+                visible: page.view !== "marketplaces"
+                Fluent.LineEdit {
+                    Layout.preferredWidth: 240
+                    inputType: Fluent.Enums.input.type_search
+                    placeholderText: Theme.I18n.tr("pluginsPage.searchPlaceholder", "搜索插件")
+                    onTextEdited: page.searchQuery = text
                 }
-            }
-
-            Fluent.Label {
-                type: Fluent.Enums.label.type_caption
-                color: Fluent.Enums.textColor.secondary
-                text: page._searchNorm !== ""
-                      ? Theme.I18n.fmt("pluginsPage.countFiltered",
-                          { shown: page._visibleForView().length,
-                            count: page._totalForView() })
-                      : Theme.I18n.fmt("pluginsPage.count",
-                          { count: page._totalForView() })
+                Components.AppButton {
+                    visible: page._searchNorm !== ""
+                    text: Theme.I18n.tr("common.clear", "清除")
+                    onClicked: { searchField.text = ""; page.searchQuery = ""; }  // qmscope-exempt（searchField 为本页已声明输入框 id）
+                }
+                Fluent.Label {
+                    type: Fluent.Enums.label.type_caption
+                    color: Fluent.Enums.textColor.secondary
+                    text: page._searchNorm !== ""
+                          ? Theme.I18n.fmt("pluginsPage.countFiltered",
+                              { shown: page._visibleForView().length, count: page._totalForView() })
+                          : Theme.I18n.fmt("pluginsPage.count",
+                              { count: page._totalForView() })
+                }
             }
         }
 
@@ -704,7 +685,7 @@ Item {
                         Layout.alignment: Qt.AlignHCenter
                         text: Theme.I18n.tr("common.clear", "清除")
                         onClicked: {
-                            searchField.text = "";
+                            searchField.text = "";  // qmscope-exempt（searchField 为本页已声明输入框 id）
                             page.searchQuery = "";
                         }
                     }

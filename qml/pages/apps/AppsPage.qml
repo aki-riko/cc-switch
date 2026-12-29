@@ -314,8 +314,15 @@ Item {
             visible: page.loadError === "" && page.filtered.length > 0
 
             Flow {
+                id: cardFlow
                 width: parent ? parent.width : 0
                 spacing: Fluent.Enums.spacing.xl
+
+                // 卡片宽度自适应内容区（用户截图实证固定 300 致 1280 宽下右侧 ~300px 留白白浪费）：
+                // 列数 = floor((可用宽 + 间距)/(基础卡宽 300 + 间距))，上限 4 防超密，下限 2 保可读。
+                readonly property real _availableWidth: width - Theme.Constants.contentPadding * 2
+                readonly property int _columnCount: Math.max(2, Math.min(4, Math.floor((_availableWidth + Fluent.Enums.spacing.xl) / (300 + Fluent.Enums.spacing.xl))))
+                readonly property real _cardWidth: (_availableWidth - spacing * (_columnCount - 1)) / _columnCount
 
                 Repeater {
                     model: page.filtered
@@ -330,7 +337,7 @@ Item {
                         // SessionsPage 会话行 2026-12-27 的修法）。
                         readonly property var app: modelData
 
-                        width: 300
+                        width: cardFlow._cardWidth
                         // PKG-apps：手拼 Rectangle(radius/bgMedium/borderLight＋整卡
                         // MouseArea) → Components.AppCard（clickEnabled+clicked()）。
                         // 高度沿用原公式 col.implicitHeight＋固定内边距；AppCard 非

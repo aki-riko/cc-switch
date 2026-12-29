@@ -597,6 +597,14 @@ Item {
                 enabled: !control._checking && !control._loading
                 onClicked: control.checkConnectivity()
             }
+        }
+
+        // 主操作独立右侧行（用户截图实证旧形态主按钮掉第二行最左无对齐感）
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.rightMargin: Theme.Constants.contentPadding
+            spacing: Theme.Constants.spacing.m
+            Item { Layout.fillWidth: true }
             Components.AppButton {
                 objectName: "btnMcpAdd"   // 取证定位用（v1212 问 1）；不改行为
                 primary: true
@@ -818,7 +826,7 @@ Item {
             Components.EmptyState {
                 visible: !control._loading && control._serverIds().length === 0
                 anchors.centerIn: parent
-                title: Theme.I18n.tr("mcp.emptyDescription", "点击右上角按钮添加第一个 MCP 服务器")
+                title: Theme.I18n.tr("mcp.emptyDescription", "点击右上方「新增 MCP」按钮添加第一个服务器")
                 icon: "Server"
             }
 

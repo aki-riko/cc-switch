@@ -735,12 +735,12 @@ Item {
                 running: control._loading
             }
 
+            Item { width: 24 }   // segmented 与搜索区间隔间距对齐规范 gap 口径
+
             // skills.sh 搜索（上游 SkillsPage.tsx:255 useSearchSkillsSh 入口）
+            // v13 skills 双行整改：搜索框限宽 200 随右侧主按钮组对齐排列
             Components.AppTextField {
                 id: sshQueryField
-                // Flow 子项宽度取 implicitWidth（Flow 不消费 Layout.*，同 McpPage
-                // :523-527 的边距教训）；上游搜索框 w-[320px] min-w-[180px]
-                // （UnifiedSkillsPanel.tsx:1505），此处沿用本端原 200 数值不改视觉。
                 width: 200
                 placeholder: Theme.I18n.tr("skillsPage.searchSkillsSh", "搜索 skills.sh") || ""
                 onEditingFinished: control._sshQuery = text
@@ -753,19 +753,27 @@ Item {
                     control.searchSkillsSh(true)
                 }
             }
-
             Components.AppButton {
                 icon: Fluent.Enums.iconPath + "ArrowClockwise.svg"
                 toolTipText: Theme.I18n.common.refresh || ""
                 onClicked: control.refresh()
             }
-            // 「从仓库安装」：DiscoverableSkill 无发现命令可取（见头注释阻塞点），
-            // 故入口打开安装对话框，由用户填仓库/目录字段后调 install_skill_unified。
+            // 主操作按钮固定行尾最右（用户截图实证旧形态挤左侧致孤行观感）
             Components.AppButton {
                 text: Theme.I18n.tr("skillsPage.add", "添加 Skill") || ""
+                primary: true
                 enabled: !control._installing
                 onClicked: control.requestInstall(null)
             }
+        }
+
+        // ---- 行2：次要动作组左起等 gap 成行（v13 孤行修复主战场）----
+        RowLayout {
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
+            Layout.fillWidth: true
+            spacing: Theme.Constants.spacing.m
+
             // 「从备份中恢复」（上游 UnifiedSkillsPanel.tsx:833-844
             // handleOpenRestoreFromBackup）：打开前拉取 get_skill_backups，
             // 失败 toast 且不打开对话框（上游同语义：refetch 抛错→setRestoreOpen(false)）。
@@ -783,7 +791,6 @@ Item {
                 onClicked: control.openCcSwitchSkillsDir()
             }
             // V1.3 A 批「从 ZIP 安装」（裁决：并列按钮，不改现有布局）。
-            // 文案键 skills.installFromZip.button / installing 已在 prismqml 词典。
             Components.AppButton {
                 text: control._zipInstalling
                       ? Theme.I18n.tr("skills.installFromZip.installing", "")
@@ -791,22 +798,19 @@ Item {
                 enabled: !control._zipInstalling && !control._installing
                 onClicked: control.installFromZip()
             }
-            // V1.3 F 批「仓库管理」（上游 MoreHorizontal 菜单项
-            // skillsPage.moreMenu.repos，UnifiedSkillsPanel.tsx:1098-1102；
-            // 本端无下拉菜单，按既有惯例平铺）
+            // V1.3 F 批「仓库管理」
             Components.AppButton {
                 text: Theme.I18n.tr("skillsPage.moreMenu.repos", "")
                 onClicked: control.openRepoManager()
             }
-            // V1.3 F 批「扫描未纳管」（scan_unmanaged_skills 已注册 host/mod.rs:710）。
-            // 上游入口是页面挂载即扫＋横幅「查看并导入」（:1432/:1715-1740），
-            // 本端无横幅组件与挂载即扫约定 → 以按钮承载同一语义（见 README 偏离说明）。
+            // V1.3 F 批「扫描未纳管」
             Components.AppButton {
                 text: Theme.I18n.tr("skills.import", "")
                 enabled: !control._scanningUnmanaged
                 onClicked: control.scanUnmanaged()
             }
         }
+
 
         // ---- skills.sh 搜索结果（点条目 → 填进安装对话框，走上游 installMutation 链路）----
         ColumnLayout {

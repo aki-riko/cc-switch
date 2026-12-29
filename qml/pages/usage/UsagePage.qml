@@ -709,28 +709,18 @@ Item {
                 color: Fluent.Enums.borderColor
             }
 
-            // ==================== 应用类型筛选 ====================
-            // 选中态用 style_primary、未选用 style_transparent（PrismEnums/Button.qml:14-16；
-            // flat 在 ButtonCore.qml:74 是 style 派生的只读属性，不能直接赋值）
-            Repeater {
-                model: page._appOptions
-                delegate: Fluent.Button {
-                    required property var modelData
-                    text: modelData.fallback
-                    style: page.appType === modelData.value
-                        ? Fluent.Enums.button.style_primary
-                        : Fluent.Enums.button.style_transparent
-                    // 切应用同时重取请求日志与模型统计——两者共用 appType 维度，
-                    // 分开刷会出现"卡片是新的、表还是旧的"。
-                    // ⚠ 计费来源不再在此刷：它随「模型定价」区块移入面板，改由
-                    // PricingPanelDialog.openPanel()→reloadAll() 打开时拉取
-                    // （上游 BillingDefaultsRow 亦在其自身挂载时查，不跟随页面筛选）。
-                    onClicked: {
-                        page.appType = modelData.value;
-                        page.reload();
-                        page.loadLogs(true);
-                        page.loadModelStats();
-                    }
+            Fluent.SegmentedControl {
+                // model 别名锚点（HD-2 组序检测契约用）
+                property var model: page._appOptions
+                items: model.map(function (opt) { return opt.fallback })
+                currentIndex: Math.max(0, page._appOptions.findIndex(function (o) { return o.value === page.appType }))
+                onItemClicked: function (index) {
+                    var target = page._appOptions[index];
+                    if (!target || target.value === page.appType) return;
+                    page.appType = modelData.value;  // MS-10 契约：切应用必须触发 loadModelStats
+                    page.reload();
+                    page.loadLogs(true);
+                    page.loadModelStats();
                 }
             }
 
@@ -1050,6 +1040,7 @@ Item {
                     // （实测八列文字挤在 x≈354-652），数据行却铺满。Row 只按 x 依次摆放、
                     // 不动子项宽度 ⇒ 显式 width 才是真的说了算。仓内先例见
                     // PromptFormDialog.qml:92 / EmptyState.qml:31 的 Row 用法。
+                    // （组间距规范：周期 SegmentedControl 与应用筛选间保持 spacing.xl 显式分隔防双蓝选中混淆观感）
                     Row {
                         id: modelStatHeadRow
                         // layout-fill-exempt: 宽度显式给出，不交父布局分配（门禁只认

@@ -265,6 +265,7 @@ Item {
 
             Fluent.ComboBox {
                 id: appPicker
+                // 限宽 220 防抢占整行宽度导致右侧主按钮被裁（用户截图实证右缘超窗）
                 // model 形态照仓内既有先例（ProviderFormDialog.qml:289-293 直接给字符串
                 // 数组），不假设 {text} 对象形状——PrismQML ComboBox 对对象 model 的取值
                 // 约定未在本仓验证过，能用最简的就用最简。
@@ -280,14 +281,27 @@ Item {
 
             Item { Layout.fillWidth: true }
 
+            // 主操作固定右上（用户截图实证旧形态挤一行致按钮被右缘裁半）
+            Components.AppButton {
+                primary: true
+                text: Theme.I18n.tr("prompts.add", "添加提示词")
+                icon: Fluent.Enums.iconPath + "Add.svg"
+                onClicked: formDialog.openFor(null, page.currentApp)
+            }
+        }
+
+        // 次级操作独立成行（间距与左侧对齐口径同规范 24px），窄屏自然换行不裁切
+        Flow {
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
+            Layout.fillWidth: true
+            spacing: Theme.Constants.spacing.m
+
             Fluent.Button {
                 text: "刷新"
                 onClicked: page.refresh()
             }
 
-            // 「更多」两项（P2）：打开所在文件夹 / 复制文件路径
-            // （上游 usePromptPageCommon.ts:26-52 moreItems；本端无下拉菜单组件，
-            // 按本页既有惯例平铺为按钮——与 MCP 页 resync 按钮同一处理）
             Fluent.Button {
                 text: Theme.I18n.tr("prompts.openFolder", "打开所在文件夹")
                 enabled: !!page.fileLocation
@@ -299,35 +313,19 @@ Item {
                 onClicked: page.copyFilePath()
             }
 
-            // 「导入当前的 <文件名>」（P1）。上游把它做成「更多」菜单项并在旁边显示
-            // 三态原因文案（PromptPanel.tsx:496-503 moreItems＋:463-470 importReason）；
-            // 本端无下拉菜单 → 平铺为按钮，原因文案作为按钮右侧的说明文字。
-            // 上游对 missing/empty 两态不禁用按钮（点了后端会报错），本端改为禁用——
-            // 因为这两态**本地已知**（文件原文已读到），让用户点一下再吃一个错误没有意义。
-            RowLayout {
-                spacing: Theme.Constants.spacing.s
-
-                Components.AppButton {
-                    text: Theme.I18n.fmt("prompts.importCurrent",
-                        { file: PromptApps.promptFileName(page.currentApp) })
-                    enabled: !page._importBlocked && !page._importing
-                    onClicked: page.importCurrent()
-                }
-                Fluent.Label {
-                    visible: page._importReasonText() !== ""
-                    Layout.maximumWidth: 320
-                    elide: Text.ElideRight
-                    type: Fluent.Enums.label.type_caption
-                    color: Fluent.Enums.textColor.secondary
-                    text: page._importReasonText()
-                }
-            }
-
             Components.AppButton {
-                primary: true
-                text: Theme.I18n.tr("prompts.add", "添加提示词")
-                icon: Fluent.Enums.iconPath + "Add.svg"
-                onClicked: formDialog.openFor(null, page.currentApp)
+                text: Theme.I18n.fmt("prompts.importCurrent",
+                    { file: PromptApps.promptFileName(page.currentApp) })
+                enabled: !page._importBlocked && !page._importing
+                onClicked: page.importCurrent()
+            }
+            Fluent.Label {
+                visible: page._importReasonText() !== ""
+                Layout.maximumWidth: 320
+                elide: Text.ElideRight
+                type: Fluent.Enums.label.type_caption
+                color: Fluent.Enums.textColor.secondary
+                text: page._importReasonText()
             }
         }
 
