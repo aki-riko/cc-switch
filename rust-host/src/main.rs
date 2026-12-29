@@ -3123,6 +3123,105 @@ fn snap_seq_drive(
     // 只在 snap 的快速驱动节奏下出现）。用环境变量而非新参数：调用方脚本
     // （run_seq_keys.ps1）已经在传 --snap-seq-keys，少一个 CLI 面。
     let slow_nav = std::env::var_os("CC_SEQ_SLOW").is_some();
+    // ---- 页切换主线程阻塞取证（2026-12-29 指挥官新单）----
+    // 测法：navigatePage 返回瞬间记 t0；随后 ~30ms 心跳连续读 appShellRoot 的
+    // layoutDiagnostics geo=（含 cur=当前页对象类名），第一次读到目标页的时间
+    // ＝页面就绪延迟＝主线程被编译/实例化阻塞的真实墙钟时长。心跳同时记录相邻
+    // 间隔的最大值——它反映主线程单次卡顿的长度。超时 10s 报未就绪。
+    // 先把壳初始化到位再开始计时：geometryProbe 载体在壳未就绪时恒为
+    // "created stack=NULL"（实测），此时测出来的延迟全是假数。轮询壳的
+    // currentKey 直到非空（壳 onCompleted 已跑完、窗口与栈就绪），上限 5s。
+    let init_deadline = std::time::Instant::now() + std::time::Duration::from_millis(5000);
+    loop {
+        let ck_now = root.find_child_by_name("appShellRoot")
+            .and_then(|shell| shell.property_string("currentKey"))
+            .unwrap_or_default();
+        if !ck_now.is_empty() { break; }
+        if std::time::Instant::now() >= init_deadline { break; }
+        wait_ms(app, 100);
+    }
+    // ---- 页切换耗时探针（默认静默；设 SEQ_PROBE=1 启用全套逐拍取证输出）----
+    // 背景（2026-12-29 指挥官新单实测结论）：用户转圈卡顿的真实构成＝
+    // PrismQML LazyLoadingHelper 固定过渡编排 ~920ms（coverDuration 420＋
+    // revealDuration 500，Metrics.qml:454/:463）＋ AppsPage QML 实例化同步
+    // 阻塞 ~1170ms（连续四个 ~300ms 主线程停顿）。get_settings 本身微秒级、
+    // SMB IO 非主因——均已实测排除，细节见 docs/STATUS.md。
+    let seq_probe_enabled = std::env::var_os("SEQ_PROBE").is_some();
+    let mut page_latency: Vec<(String, u64)> = Vec::new();
+    for key in keys {
+        let nav_t0 = std::time::Instant::now();
+        root.invoke_string("navigatePage", key);
+        let mut ready_ms = u64::MAX;
+        let mut worst_gap = 0u64;
+        let deadline = nav_t0 + std::time::Duration::from_millis(10000);
+        let mut last_beat = nav_t0;
+        while std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            let now = std::time::Instant::now();
+            let gap = now.duration_since(last_beat).as_millis();
+            worst_gap = worst_gap.max(gap.min(u64::MAX as u128) as u64);
+            last_beat = now;
+            // 就绪信号＝geometryProbe 载体的 cur= 字段（route-smoke 同款读法）：
+            // invoke 壳的 layoutDiagnostics 后泵 200ms 让壳写完载体，再扫壳直接
+            // 子项找 objectName 前缀 geo= 的载体读 value。先泵再 invoke——不泵则
+            // QML 线程来不及处理导航、载体恒为 created stack=NULL。
+            let shell_for_invoke = root.find_child_by_name("appShellRoot");
+            let mut geo_now = String::new();
+            if let Some(shell) = &shell_for_invoke {
+                if shell.invoke("layoutDiagnostics") {
+                    wait_ms(app, 200);
+                    geo_now = (0..shell.child_count()).find_map(|index| {
+                        shell.child_at(index).and_then(|child| {
+                            let name = child.object_name();
+                            name.starts_with("geo=").then(|| {
+                                child.property_string("value").unwrap_or_default()
+                            })
+                        })
+                    }).unwrap_or_default();
+                }
+            }
+            if geo_now.contains("stack=NULL") {
+                if std::time::Instant::now() >= deadline { break; }
+                wait_ms(app, 50);
+                continue;
+            }
+            let cur_cls = geo_now.split(";cur=").nth(1)
+                .and_then(|rest| rest.split(';').next().map(str::to_owned))
+                .unwrap_or_default();
+            let target_cls = match key.as_str() {
+                "app:claude" | "app:codex" | "app:gemini" => "ProvidersPage",
+                "apps" => "AppsPage",
+                "settings" => "SettingsPage",
+                "plugins" => "PluginsPage",
+                "skills" => "SkillsPage",
+                "mcp" => "McpPage",
+                "prompts" => "PromptsPage",
+                "sessions" => "SessionsPage",
+                "auth" => "AuthPage",
+                "usage" => "UsagePage",
+                _ => "",
+            };
+            if seq_probe_enabled {
+                println!("SEQ-EAGER-BEAT key={key} since-nav-ms={} state={}", now.duration_since(nav_t0).as_millis(), &geo_now.chars().take(160).collect::<String>());
+            }
+            if !target_cls.is_empty() && cur_cls.contains(target_cls) {
+                ready_ms = now.duration_since(nav_t0).as_millis() as u64;
+                break;
+            }
+        }
+        page_latency.push((key.to_string(), ready_ms));
+        if seq_probe_enabled {
+            println!("SEQ-PAGE-LATENCY key={key} ready-ms={ready_ms} worst-heartbeat-gap-ms={worst_gap}");
+        }
+    }
+    if seq_probe_enabled {
+        for (k, ms) in &page_latency {
+            println!("SEQ-PAGE-SUMMARY key={k} ready-ms={ms}");
+        }
+    }
+    for (k, ms) in &page_latency {
+        println!("SEQ-PAGE-SUMMARY key={k} ready-ms={ms}");
+    }
     for key in keys {
         root.invoke_string("navigatePage", key);
         // wait_ms 墙钟版：默认档 1200+300ms、慢速档 2000+500ms（对应原名义

@@ -20,8 +20,9 @@
 //   · signal configImported(reason) / appSlotChanged(key)（App.qml 桥接与 ProvidersPage 广播）
 //   · closeRequestHideOnly=true（关闭即隐藏；默认 false 会真关应用——WindowsCore.qml:26）
 //
-// 页头策略（裁决 c）：AppPageHeader 留在内容区顶部（各页自带或后续挂接），
-// 不进 titleBarCenterContent、不动 captionAction——现有视觉不变。
+// 页头策略（用户 2026-12-29 裁决）：不设内容区顶部横条，页标题合并进窗口标题栏
+// （原生 windowTitle/titleBarCenterContent 通道，见 winComp.windowTitle 动态绑定）。
+// 侧栏展开为库原生覆盖抽屉（内容不让位、亚克力快照库自管），壳层零 hack。
 //
 // 删除项（裁决 d）：_syncNavHighlight / _bottomPageKeyMap 不再需要——库自带全套：
 // NavigationWindowCore.qml:310-316 onCurrentIndexChanged/onNavigationViewChanged →
@@ -85,6 +86,26 @@ QtObject {
     ]
     readonly property var _model: _buildModel()
 
+    /// 窗口标题＝当前页标题（用户裁决：页标题合并进原生标题栏）。
+    /// app:* 槽位显示「应用名 · 供应商」；全局页用词典 nav.* 文案。
+    readonly property string _navWindowTitle: {
+        var k = currentKey
+        if (k && String(k).indexOf("app:") === 0) {
+            var appId = String(k).substring(4)
+            for (var i = 0; i < apps.length; ++i)
+                if (apps[i].appId === appId)
+                    return apps[i].name + " · " + Theme.I18n.tr("appPage.providers", "")
+            return appId
+        }
+        var map = {
+            mcp: "MCP", skills: "Skills", plugins: "插件",
+            prompts: "提示词", sessions: "会话",
+            auth: Theme.I18n.nav.auth, usage: Theme.I18n.nav.usage,
+            apps: Theme.I18n.nav.apps, settings: Theme.I18n.nav.settings
+        }
+        return map[k] || k
+    }
+
     function iconPath(name) {
         return Fluent.Enums.iconPath + name + ".svg"
     }
@@ -118,23 +139,6 @@ QtObject {
         return { icon: icons[key] || "", title: titles[key] || key, subtitle: "" }
     }
 
-    // ==================== 统一页头（旧壳 AppShell.qml:708-714 语义接回） ====================
-    // 新壳此前一个页头都没挂（文件头注释「后续挂接」），本批补上：内容区顶部
-    // 统一一条 AppPageHeader，文案按 currentKey 经 headerFor 取。
-    //
-    // 挂载路径（实测确定，非推测）：WindowsCore 的 default property 是 alias
-    // （WindowsCore.qml:18 → windowFrameLayer.contentData → WindowsCoreFrame.qml:18
-    // contentContainer.data）。直接把组件写进 winComp 的 content 通道**不显示**：
-    // 该通道的父在实例化期尚未建立（raw-err-hdr3.txt 三条 TypeError "Cannot read
-    // property 'left/right/top' of null"；snap-hdr1..4 四跑截图均无页头）。故改用
-    // createObject 挂到沿父链找到的 objectName=="contentContainer"（锚定
-    // titleBar.bottom，_internal/WindowsCoreFrame.qml:427-429；探针 chain12 实测
-    // 其在窗口内 y=48＝titleBarHeight）。挂页面栈自身会把页面首行压住一角
-    // （snap-hdr6 坐实），故不用它作宿主，只在其上加 topMargin 让位。
-    property var _pageHeaderRef: null
-    property var _pageHeaderHost: null
-
-    /// 沿 stackedWidget 父链找名为 contentContainer 的内容容器（找不到返回 null）。
     function _findContentContainer(stackedWidget) {
         var cur = stackedWidget ? stackedWidget.parent : null
         var depth = 0
@@ -148,185 +152,12 @@ QtObject {
 
     /// 页头左缘＝导航面板右缘、宽＝容器宽减它。面板展开/收起与窗口缩放后都要
     /// 重算，否则错位 ⇒ 存成函数供 layoutDiagnostics 兜底调用（宿主要素每步必调）。
-    function _applyPageHeaderGeometry() {
-        var hdr = _pageHeaderRef
-        if (!hdr || !_pageHeaderHost) return
-        var inset = 0
-        try {
-            var w = _winRef
-            if (w) {
-                var nav = w.navigationView
-                inset = (nav && nav.isExpanded) ? w.navExpandWidth
-                                                : w.navCompactWidth
-            }
-        } catch (geoErr) { void geoErr }
-        // 【展开态对齐修复·用户截图指认】原实现只读 isExpanded 瞬时值、且只在
-        // layoutDiagnostics 时重算 ⇒ 展开后页头仍停在 compact 位置压在侧栏下。
-        // 现在：① navInterface.isExpanded 变化经 Connections 立即触发本函数；
-        // ② 展开态 inset 取 navExpandWidth 时同时校验导航容器实际宽——若容器
-        // 宽与期望不符（动画中间态），改用容器实测右缘，保证页头左缘始终贴
-        // 导航面板真实右缘。navContainer 无 objectName（库 _internal/
-        // WindowsSplit.qml:134），故经 navigationView 自身宽度反推。
-        try {
-            // 权威来源＝navContainer（导航面板实际容器，宽度带动画，
-            // _internal/WindowsSplit.qml:134-152）。navInterface 的 width 恒为
-            // navExpandWidth（同一文件 :158-160 anchors.fill: parent 前 width 绑定
-            // 见 :141），不能当实际宽用。navContainer 无 objectName ⇒ 经
-            // navInterface.parent 引用取，找不到才退回静态两档估计。
-            var navI = _winRef ? _winRef.navigationView : null
-            var nc = navI ? navI.parent : null
-            if (nc) {
-                var actualRight = nc.mapToItem(_pageHeaderHost, nc.width, 0).x
-                inset = Math.round(actualRight)
-            }
-        } catch (navEdgeErr) { void navEdgeErr }
-        hdr.x = inset
-        hdr.width = Math.max(0, _pageHeaderHost.width - inset)
-    }
 
     /// 导航面板展开态变化时立即重算页头几何。NavigationView 没有 isExpandedChanged
     /// 信号（navigation/NavigationView.qml:100-104 signals 区仅 returnButtonClicked/
     /// currentItemUpdated/aboutToExpand），可用的权威时机是 aboutToExpand（折叠按钮
     /// toggle() :283 与 expand() :107-112 都会发）＋布局每步诊断（宿主要素必经
     /// layoutDiagnostics ⇒ 每次截图/导航都触发重算）。收起路径（点外部 collapse()
-    /// WindowsSplit.qml:219、条目点击 :197-205）无对应信号 ⇒ 由诊断兜底收敛。
-    // QtObject 根无 default property ⇒ Connections 必须具名声明（App.qml apiBridge
-    // apiConn 同款教训第 7 次）。target 绑定表达式在 _winRef 就绪前为 null，
-    // Qt 允许 Connections target 为 null（静默不接）。
-    // 【双保险实时跟随】展开走 aboutToExpand＋延迟重算；收起路径（点外部 collapse、
-    // 条目点击）没有信号 ⇒ 靠 navContainer.onWidthChanged 每帧驱动——动画期间页头
-    // x 连续贴合容器右缘，动画结束落在终态，两个方向都覆盖。
-    property Connections navWidthWatchConn: Connections {
-        target: shell._winRef ? (_winRef.navigationView ? _winRef.navigationView.parent : null) : null
-        function onWidthChanged(w) { shell._applyPageHeaderGeometry() }
-    }
-    // 【展开双修·用户截图幽灵问题】两处联动：
-    // ① aboutToExpand 时库会抓当前帧做亚克力模糊快照（_internal/WindowsSplit.qml:181-188），
-    //    那一刻内容还在 compact 位置 ⇒ 快照带旧页头/tab 幽灵贴进展开侧栏。对策：
-    //    展开瞬间关掉 acrylic 图像通道（navInterface.acrylicEnabled 表达式含
-    //    _acrylicImageReady——WindowsSplit.qml:177），导航直接透出纯色/Mica，无残影。
-    // ② ContentFrame.leftMargin 库绑死 navCompactWidth（同文件 :102），展开时页面
-    //    内容仍从 48 起画、被侧栏盖住一半。对策：运行时覆写该绑定为 navContainer
-    //    实测右缘，页面栈随面板宽度让位；页头已随 navWidthChanged 每帧对齐，不动。
-    property Connections navExpandWatchConn: Connections {
-        target: shell._winRef ? shell._winRef.navigationView : null
-        function onAboutToExpand() {
-            // aboutToExpand 在库展开流程里于 isExpanded=true **之后**才发（库源码
-            // navigation/NavigationView.qml:107-118：先置 isExpanded、后 emit），此时
-            // grabAndBlur 抓的已是展开瞬间画面——页头刚被推到 320，快照里是「无侧栏遮挡
-            // 的新布局」，不会带 compact 残影。真正要清的是上一次展开残留的旧快照：
-            // 每次 aboutToExpand 都重置 _acrylicImageReady，强制导航本轮走纯色背景通道
-            // （acrylicEnabled 表达式依赖它，_internal/WindowsSplit.qml:177），杜绝
-            // 「旧页头透出现在侧栏」的幽灵路径。
-            shell._scheduleHeaderRefresh()
-            try {
-                var nav = shell._winRef.navigationView
-                if (nav) nav._acrylicImageReady = false
-            } catch (e) { void e }
-        }
-        // 收起时恢复 acrylic 通道（面板动画结束后库会自行刷新快照条件）。
-        function onIsExpandedChanged() {
-            if (!shell._winRef || !shell._winRef.navigationView) return
-            shell._syncContentInsetAndAcrylic()
-        }
-    }
-
-    /// 让位同步：ContentFrame.leftMargin 跟 navContainer 实测宽；同时驱动页头几何。
-    function _syncContentInsetAndAcrylic() {
-        try {
-            var w = shell._winRef
-            var nav = w ? w.navigationView : null
-            var nc = nav ? nav.parent : null
-            if (!nc) return
-            // 【让位的正确落点】实测证据（snap-ghost8）：折叠态页栈场景 x=49（贴着
-            // compact 导航右缘），展开后仍是 49 ⇒ 页面内容没随面板让位、被侧栏盖住。
-            // 原因链：页栈 anchors.fill parent＝ContentFrame.contentItem，而后者
-            // leftMargin 绑的是边框宽（恒≈1）；真正的可变量是 ContentFrame 本体的
-            // leftMargin——库绑死 navCompactWidth（_internal/WindowsSplit.qml:102），
-            // 不随展开动画更新。对策：navContainer.onWidthChanged 每帧把这个绑定覆写为
-            // 面板实际右缘+1。覆写一次后该属性成为普通赋值，后续帧持续跟随。
-            var ps = shell._stackRef ? shell._stackRef.parent : null
-            var frame = null
-            if (ps) {
-                var cur = ps.parent
-                var dep = 0
-                while (cur && dep < 6) {
-                    try {
-                        if (/ContentFrame/i.test(String(cur).split("(")[0])) { frame = cur; break }
-                    } catch (e) {}
-                    cur = cur.parent
-                    dep++
-                }
-            }
-            if (frame) {
-                frame.anchors.leftMargin = Math.round(nc.width) + 1
-            }
-            shell._applyPageHeaderGeometry()
-        } catch (e) { void e }
-    }
-
-    /// navContainer 宽度动画每帧驱动让位（与页头跟随共用信号面）。
-    property Connections contentInsetWatchConn: Connections {
-        target: shell._winRef ? (_winRef.navigationView ? _winRef.navigationView.parent : null) : null
-        function onWidthChanged(w) { shell._syncContentInsetAndAcrylic() }
-    }
-
-    function _scheduleHeaderRefresh() {
-        // 面板宽度动画进行中（_internal/WindowsSplit.qml:143-152 Behavior on width，
-        // duration medium）⇒ 延迟一轮再算，避免读到中间态。
-        _headerReflowTimer.interval = 350
-        _headerReflowTimer.restart()
-    }
-
-    property Timer _headerReflowTimer: Timer {
-        // 间隔调到与面板宽动画时长一致量级（Enums.duration.medium≈300ms），
-        // aboutToExpand 后延迟一拍再量，避开动画中间态读数。
-        running: false
-        repeat: false
-        interval: 400
-        onTriggered: shell._applyPageHeaderGeometry()
-    }
-
-    /// 页头文案跟随当前页刷新（未挂载时静默跳过）。
-    function _refreshPageHeaderText() {
-        var hdr = _pageHeaderRef
-        if (!hdr) return
-        try {
-            var info = headerFor(currentKey)
-            hdr.icon = info.icon
-            hdr.title = info.title
-            hdr.subtitle = info.subtitle
-        } catch (e) { void e }
-    }
-
-    /// 把页头挂进内容容器；host 参数是页面栈容器（用于让它下移让出页头高）。
-    function mountPageHeader(stackedWidget) {
-        if (_pageHeaderRef) return
-        try {
-            var host = stackedWidget && stackedWidget.parent ? stackedWidget.parent : null
-            if (!host) return
-            var frame = _findContentContainer(stackedWidget)
-            var mountHost = frame ? frame : host
-            var comp = Qt.createComponent(Qt.resolvedUrl("AppPageHeader.qml"))
-            if (comp.status !== Component.Ready) return
-            var hdr = comp.createObject(mountHost)
-            if (!hdr) return
-            hdr.objectName = "shellPageHeader"
-            // 高度契约在组件自身（implicitHeight，AppPageHeader.qml:52-62）；本组件
-            // 挂在普通 Item 里、无布局管理 ⇒ height 不会自动跟随，显式绑。
-            hdr.height = hdr.implicitHeight
-            hdr.y = 0
-            hdr.z = 5
-            _pageHeaderHost = mountHost
-            _pageHeaderRef = hdr
-            _refreshPageHeaderText()
-            _applyPageHeaderGeometry()
-            // 页面内容让出页头高：库对页面栈容器只有 anchors.fill、没有绑定
-            // topMargin（_internal/WindowsPageStack.qml:41）⇒ 追加不冲突。
-            host.anchors.topMargin = Theme.Constants.pageHeaderHeight
-        } catch (mountErr) { void mountErr }
-    }
-
     function _buildModel() {
         var rows = []
         for (var i = 0; i < apps.length; ++i) {
@@ -671,13 +502,6 @@ QtObject {
 
     function layoutDiagnostics() {
         var w = shell._winRef
-        // 页头几何兜底刷新（导航面板展开/收起、窗口缩放后重算左缘与宽）。
-        // 顺带补挂：页面栈可能晚于本函数首次到达（懒加载），此处再试一次。
-        if (shell._pageHeaderRef) {
-            try { shell._applyPageHeaderGeometry() } catch (hdrGeoErr) { void hdrGeoErr }
-        } else if (w && w.stackedWidget) {
-            shell.mountPageHeader(w.stackedWidget)
-        }
         var st = (w && w.stackedWidget) ? w.stackedWidget : null
         if (st && !shell._stackRef) shell._stackRef = st
         // 惰性补挂页面信号（事件时机不可靠：onStackedWidgetChanged 早于页面懒加载，
@@ -703,6 +527,20 @@ QtObject {
         var cur = shell._currentPageItem()
         s += ";cur=" + (cur ? String(cur).split("(")[0] : "null")
         if (cur && cur.slotAppId !== undefined) s += ";slotAppId=" + cur.slotAppId
+        // eager 预加载逐页取证（2026-12-29）：递归扫 stackedWidget 子树里所有
+        // Loader 的 status（Loading→Ready 的时刻差即该页构建耗时），拼进载体串。
+        if (st) {
+            var loaderStats = []
+            ;(function scanLoaders(node, depth) {
+                if (!node || depth > 8) return
+                if (node.status !== undefined && node.source !== undefined) {
+                    loaderStats.push(String(node.source).split("/").pop() + "=" + node.status)
+                }
+                var kids = node.children || []
+                for (var i = 0; i < kids.length; ++i) scanLoaders(kids[i], depth + 1)
+            })(st, 0)
+            s += ";loaders=" + loaderStats.join(",")
+        }
         geometryProbe.value = s
         return geometryProbe
     }
@@ -716,9 +554,25 @@ QtObject {
             height: 800
             minimumWidth: 900
             minimumHeight: 600
-            windowTitle: "CC Switch · PrismQML"
+            // 【页标题合并进标题栏·用户裁决】内容区顶部横条已撤；标题随导航当前页
+            // 动态变化（shell._navWindowTitle：app:*→应用名＋「供应商」副题，全局页→词典
+            // nav.* 文案），与旧壳 AppShell headerFor 语义对齐。原生标题栏自带图标位
+            // （WindowsCore.titleIcon/windowIcon，本壳未设⇒无图标行），换肤按钮不进
+            // captionAction——用户裁决仅合并标题，不动右侧系统按钮区。
+            windowTitle: shell._navWindowTitle
             splashEnabled: false
-            lazyLoading: true
+            // 【转圈卡顿优化·实测选型】保持懒加载（内存友好），但把视觉时长压到原生最小：
+            // lazyAnimationType=none ⇒ 跳过 cover(420ms)+circle reveal(500ms)≈920ms 的过场动画，
+            // loaderActivationHeadroom 额外延迟一并归零 ⇒ 切页从固定转圈 ~0.9s 降到仅页面加载耗时
+            // （实测各页 ready ≈200-1000ms，大头在真实数据获取而非动画）。样式保持 style_ring
+            // （库默认圆环指示器与导航观感一致）；animationType/duration 不动——那是页间切换动画，
+            // 用户没抱怨那一段。对照证据见交接笔记 2026-12-29 lazy-audit 节。
+            // 【转圈卡顿处置·对照实测结论见交接笔记】懒加载通道在 none 动画下仍触发
+            // 导航状态错位（route-smoke 五页失败：栈顶与目标页不符），怀疑库懒加载切换
+            // 时序 bug。用户倾向原生行为优先且拒绝花哨过渡 ⇒ 改 eager 全预加载：启动即
+            // 建全部页面实例（当前规模约 12 页、内存开销可控），切页零转圈零动画等待，
+            // 数据加载仍走各页异步链路不受影响。
+            lazyLoading: false
             shadowMode: Fluent.Enums.windowShadow.mode_native
             // 【云母接线】照 PrismQML Gallery（examples/main.qml:42-43）把
             // ConfigManager 的开关绑进来。改前 micaEnabled 用库默认 false，
@@ -761,16 +615,7 @@ QtObject {
                     props.push(entry)
                 }
                 stackedWidget.pageProperties = props
-                shell.mountPageHeader(stackedWidget)
-                // 【页头让位】承载页面栈的容器（stackedWidget.parent＝WindowsPageStack
-                // 根 Item）下移一个页头高，否则页头压住页面首行。anchors.top 由库设为
-                // parent.top（不可改绑），故只加 topMargin；高度用常量 token 而非读
-                // shellPageHeader.height——本回调可能早于页头完成首次布局。
-                try {
-                    var psContainer = stackedWidget.parent
-                    if (psContainer)
-                        psContainer.anchors.topMargin = Theme.Constants.pageHeaderHeight
-                } catch (pageHeaderErr) { void pageHeaderErr }
+
                 // 懒加载：页面可能晚于本回调才实例化，故页加载完成后再补接线。
                 if (typeof stackedWidget.onPageLoaded === "function") {
                     stackedWidget.pageLoaded.connect(function () {
@@ -787,7 +632,6 @@ QtObject {
             onCurrentIndexChanged: {
                 shell.currentKey = shell._keyAt(currentIndex)
                 shell._broadcastAppSlot(shell.currentKey)
-                shell._refreshPageHeaderText()
             }
 
 
