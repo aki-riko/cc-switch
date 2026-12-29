@@ -569,6 +569,11 @@ QtObject {
             // ·内容区顶部自带与标题栏等高的间距（WindowsLeftNavigation.qml:95
             //   anchors.topMargin: titleBarHeight），无需壳层再加顶距。
             windowTitle: shell._navWindowTitle
+            // 【标题重叠修复】PrismQML 0.11.1 的 WindowsCoreFrame.qml:251-258 中，
+            // leftTitleText 在返回键可见时只按 backButton.right 定位，未计入紧邻右侧的
+            // 面板折叠钮（leftPaneToggleButton），导致标题压住折叠钮。左导航常驻展开，
+            // 折叠钮无业务依赖（项目内零引用）⇒ 关闭折叠钮，保留返回键，标题自然让位。
+            _leftPaneToggleVisible: false
             splashEnabled: false
             // 【转圈卡顿优化·实测选型】保持懒加载（内存友好），但把视觉时长压到原生最小：
             // lazyAnimationType=none ⇒ 跳过 cover(420ms)+circle reveal(500ms)≈920ms 的过场动画，
