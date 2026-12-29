@@ -39,6 +39,29 @@ import "./mock.js" as Mock
 Item {
     id: control
 
+
+    // 取证钩子（masked-dialog 布局核验单 2026-12-29）：SNAP_SEQ_PROBE 赋非空值即开对应弹窗截图用，正常路径无影响。
+    property string probeOpenDialog: ""
+    onProbeOpenDialogChanged: {
+        const v = probeOpenDialog
+        if (v === "") return
+        openerTimer.interval = 350
+        openerTimer.targetKind = v
+        openerTimer.start()
+    }
+    Timer {
+        id: openerTimer
+        property string targetKind: ""
+        repeat: false
+        onTriggered: {
+            const v = targetKind
+            if (v === "install") installDialog.openFor({id:"probe",name:"探针Skill"}, control._appFilter)
+            else if (v === "restore") restoreDialog.openFor([])
+            else if (v === "repo") openRepoManager()
+            else if (v === "import") importDialog.openFor([{id:"p",name:"探针项"}])
+        }
+    }
+
     // ==================== Internal State ====================
     property var _skills: null           // InstalledSkill[]；null=未加载
     property int _selectedIndex: -1

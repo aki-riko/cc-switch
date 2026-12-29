@@ -33,6 +33,10 @@ import "../../theme" as Theme
 Fluent.MaskedDialog {
     id: control
 
+    // MaskedDialog body 宽高绑内容自适应（库默认尺寸+clip:true 会裁空白条）；上限 800 对齐原 implicitHeight 封顶意图。
+    body.width: Math.min(implicitWidth, 800)
+    body.height: Math.min(implicitHeight, 720)
+
     // ==================== 公开契约 ====================
     signal closeRequested()
     signal dataChanged()          // 增删改成功后请宿主刷新 usage 页数据

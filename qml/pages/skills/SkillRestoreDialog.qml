@@ -41,6 +41,10 @@ import "../../theme" as Theme
 Fluent.MaskedDialog {
     id: control
 
+    // MaskedDialog body 宽高绑内容自适应（库默认尺寸+clip:true 会裁空白条）；上限 640 对齐原 implicitHeight 封顶意图。
+    body.width: Math.min(implicitWidth, 640)
+    body.height: Math.min(implicitHeight, 640)
+
     signal restoreRequested(string backupId)
     signal deleteConfirmed(string backupId, string name)
     signal refreshCompleted(var backups)

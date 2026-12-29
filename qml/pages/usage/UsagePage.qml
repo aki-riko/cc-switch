@@ -24,6 +24,25 @@ import "./mock.js" as Mock
 Item {
     id: page
 
+    // 取证钩子（masked-dialog 布局核验单）：赋值即开弹窗截证。
+    property string probeOpenDialog: ""
+    onProbeOpenDialogChanged: {
+        const v = probeOpenDialog
+        if (v === "") return
+        openerTimer.interval = 350
+        openerTimer.targetKind = v
+        openerTimer.start()
+    }
+    Timer {
+        id: openerTimer
+        property string targetKind: ""
+        repeat: false
+        onTriggered: {
+            if (targetKind === "pricing") pricingPanel.openPanel()
+            else if (targetKind === "detail") requestDetailDialog.openFor({id:"p1",name:"探针请求"})  // qmscope-exempt（取证探针，requestDetailDialog 为本页已声明弹窗 id）
+        }
+    }
+
     // ==================== 筛选状态 ====================
     // appType：上游 AppTypeFilter 子集；null = all（invoke 时省略该键与上游一致——
     // 上游 getUsageSummary 以 appType?: string 传 undefined 即 JSON 缺省）。

@@ -18,6 +18,10 @@ import "../../theme" as Theme
 Fluent.MaskedDialog {
     id: control
 
+    // MaskedDialog body 宽高绑内容自适应（库默认尺寸+clip:true 会裁空白条）。
+    body.width: implicitWidth
+    body.height: Math.min(implicitHeight, 720)
+
     signal saved(var draft)
 
     property var draft: ({})

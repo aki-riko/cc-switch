@@ -41,6 +41,10 @@ pragma ComponentBehavior: Bound
 Fluent.MaskedDialog {
     id: control
 
+    // MaskedDialog body 宽高绑内容自适应（库默认尺寸+clip:true 会裁空白条）；上限 640 对齐原 implicitHeight 封顶意图。
+    body.width: Math.min(implicitWidth, 640)
+    body.height: Math.min(implicitHeight, 640)
+
     // 页面接线信号：
     //   addRequested(repo)      页面执行 add_skill_repo（成功/失败 toast 在页面）
     //   removeConfirmed(o,n)    确认后页面执行 remove_skill_repo

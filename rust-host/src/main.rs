@@ -3286,13 +3286,22 @@ fn snap_seq_drive(
     // 让对话框完成打开动画与首帧布局，然后才截图。无此环境变量时行为不变。
     if let Ok(spec) = std::env::var("SNAP_SEQ_PROBE") {
         if let Some((name, value)) = spec.split_once('\u{1}') {
-            if let Some(shell) = root.find_child_by_name("appShellRoot") {
-                match proxy_set_string(&shell, name, value) {
-                    Ok(_) => println!("SEQ_PROBE set {name}=OK"),
-                    Err(e) => println!("SEQ_PROBE set {name}=ERR {e}"),
-                }
-            } else {
+            // 探针经壳代理直达当前导航页：壳自己解析栈顶页对象（StackedSourcePages
+            // 的页面无稳定 objectName，宿主侧 find_child_by_name("app:xxx") 恒空——
+            // 实测教训），proxySetProperty(name, value) 写页面属性触发 onXxxChanged。
+            let shell_opt = root.find_child_by_name("appShellRoot");
+            if shell_opt.is_none() {
                 println!("SEQ_PROBE no-shell");
+            }
+            if let Some(shell) = &shell_opt {
+                let payload = format!("{name}\u{1}{value}");
+                match proxy_call(&shell, "proxySetProperty", &payload) {
+                    Ok(raw) => {
+                        let verdict = raw.split(";ret=").nth(1).map(str::trim).unwrap_or("<no-ret>");
+                        println!("SEQ_PROBE set {name}={verdict}");
+                    }
+                    Err(reason) => println!("SEQ_PROBE set {name}=ERR {reason}"),
+                }
             }
             wait_ms(app, 1200);
             host::host_flush_deferred_delete();

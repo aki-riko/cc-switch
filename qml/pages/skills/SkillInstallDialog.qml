@@ -28,6 +28,12 @@ import "../../theme" as Theme
 Fluent.MaskedDialog {
     id: control
 
+    // 【MaskedDialog 布局崩塌修复 2026-12-29】库 dialogBody 宽高写死 Enums.controlSize.dialogDefault*
+    // 且 clip:true，不读子类 implicitWidth/Height ⇒ 只设 implicit* 时内容被裁成空白叠条。
+    // 显式驱动 body 宽高随内容自适应（上限 720 防长表单溢出窗口）。
+    body.width: Math.min(implicitWidth, 720)
+    body.height: Math.min(implicitHeight, control.parent ? Math.min(parent.height * 0.9, 720) : 720)
+
     // 基类信号 accepted()/rejected()/closed() 已被占用（OverlayDialogCore.qml:48-50），
     // 自定义信号必须换名。
     signal installRequested(var skill, string currentApp)

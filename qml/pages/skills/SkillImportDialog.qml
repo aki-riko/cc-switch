@@ -34,6 +34,10 @@ pragma ComponentBehavior: Bound
 Fluent.MaskedDialog {
     id: control
 
+    // MaskedDialog body 宽高绑内容自适应（库默认尺寸+clip:true 会裁空白条）。
+    body.width: implicitWidth
+    body.height: implicitHeight
+
     // 页面接线：提交勾选项（ImportSkillSelection[]），页面调 import_skills_from_apps
     signal importRequested(var imports)
 

@@ -28,6 +28,22 @@ import "./presets.js" as McpPresets
 Item {
     id: control
 
+    // 取证钩子（masked-dialog 布局核验单）：赋值即开表单弹窗截证。
+    property string probeOpenDialog: ""
+    onProbeOpenDialogChanged: {
+        const v = probeOpenDialog
+        if (v === "") return
+        openerTimer.interval = 350
+        openerTimer.targetKind = v
+        openerTimer.start()
+    }
+    Timer {
+        id: openerTimer
+        property string targetKind: ""
+        repeat: false
+        onTriggered: { if (targetKind === "form") formDialog.openFor({}) }
+    }
+
     // ==================== Internal State ====================
     property var _serversMap: null        // {id: McpServer}；null=未加载
     property bool _loading: false
