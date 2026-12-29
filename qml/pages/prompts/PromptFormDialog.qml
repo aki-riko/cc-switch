@@ -94,7 +94,7 @@ Fluent.DialogBoxCore {
 
             Fluent.Button {
                 text: root.busy ? "保存中..." : "保存"
-                style: Fluent.Enums.button.style_filled
+                style: Fluent.Enums.button.style_primary
                 enabled: !root.busy
                 width: Fluent.Enums.dialog.buttonWidth
                 height: Fluent.Enums.dialog.buttonHeight

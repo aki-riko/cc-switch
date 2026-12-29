@@ -262,7 +262,7 @@ Fluent.DialogBoxCore {
                 spacing: Fluent.Enums.spacing.l
                 Fluent.Button {
                     text: "开始登录"
-                    style: Fluent.Enums.button.style_filled
+                    style: Fluent.Enums.button.style_primary
                     enabled: root.phase === "idle"
                     onClicked: root.startLogin()
                 }

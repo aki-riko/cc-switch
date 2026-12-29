@@ -1479,6 +1479,8 @@ Item {
         id: pricingPanel
         overlayTarget: pricingPanel.Window.window
                        ? pricingPanel.Window.window.contentItem : null
+        // 关闭按钮接线（用户截图实证点了没反应：closeRequested 此前无人消费）
+        onCloseRequested: pricingPanel.close()
         // 增删改/开关写成功后请本页重拉（上游 invalidateQueries(usageKeys.all) 的本端等价）
         onDataChanged: {
             page.reload();

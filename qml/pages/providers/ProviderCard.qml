@@ -144,7 +144,7 @@ Components.AppCard {
             Fluent.Button {
                 visible: !root.isCurrent || root.showRemoveFromConfig
                 text: root.switchText
-                style: Fluent.Enums.button.style_filled
+                style: Fluent.Enums.button.style_primary
                 enabled: !root.isCurrent
                 onClicked: root.switchRequested()
             }

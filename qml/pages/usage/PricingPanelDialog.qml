@@ -444,6 +444,7 @@ Fluent.MaskedDialog {
             Fluent.Button {
                 text: Theme.I18n.tr("common.close", "关闭")
                 onClicked: control.closeRequested()
+                Layout.alignment: Qt.AlignVCenter   // 与标题基线居中对齐（用户反馈顶部拥挤的微观修正）
             }
         }
 

@@ -363,7 +363,7 @@ Item {
                 objectName: "btnProvAdd"   // 取证定位用（v1212 问 1）；不改行为
                 text: "添加"
                 icon: "Add"
-                style: Fluent.Enums.button.style_filled
+                style: Fluent.Enums.button.style_primary
                 onClicked: formDialog.openFor(null, page.currentApp)
             }
 
