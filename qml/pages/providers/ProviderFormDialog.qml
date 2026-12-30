@@ -55,20 +55,26 @@ Fluent.DialogBoxCore {
 
     function _seedFor(app) {
         // 按应用给不同的常用键占位（键名核对自上游各 *ProviderPresets.ts；
-        // gemini 的键在 env 下，同 claude——backend json_to_env 只读 settings.env）
+        // gemini 的键在 env 下，同 claude——backend json_to_env 只读 settings.env）。
+        // 侧栏扩全 19 应用后，非 claude/codex/gemini 不能沿用 Claude 的 env 键，
+        // 否则把错误 schema 写进别的应用配置；这些应用先给空对象由用户填写。
         if (app === "codex")
             return JSON.stringify({ auth: {}, config: "" }, null, 2);
         if (app === "gemini")
             return JSON.stringify({ env: { GOOGLE_GEMINI_BASE_URL: "", GEMINI_API_KEY: "" } }, null, 2);
-        return JSON.stringify({ env: { ANTHROPIC_BASE_URL: "", ANTHROPIC_API_KEY: "" } }, null, 2);
+        if (app === "claude")
+            return JSON.stringify({ env: { ANTHROPIC_BASE_URL: "", ANTHROPIC_API_KEY: "" } }, null, 2);
+        return "{}";
     }
 
     // ==================== 预设填充 ====================
-    // 静态子集 presets.js 的来源与生成方式见该文件头注释。
+    // 静态子集 presets.js 的来源与生成方式见该文件头注释。只对已收录预设的
+    // claude/codex/gemini 提供；其他应用返回空列表，避免把 Claude 预设填充到别家。
     function _presetList(app) {
         if (app === "codex") return Presets.codexPresets;
         if (app === "gemini") return Presets.geminiPresets;
-        return Presets.claudePresets;
+        if (app === "claude") return Presets.claudePresets;
+        return [];
     }
 
     function _presetNames(app) {
@@ -481,6 +487,7 @@ Fluent.DialogBoxCore {
         }
 
         RowLayout {
+            visible: presetCombo.presetNames.length > 0
             Layout.fillWidth: true
             spacing: Fluent.Enums.spacing.l
 
@@ -517,7 +524,9 @@ Fluent.DialogBoxCore {
                   ? "settingsConfig。codex：{ auth: {...}, config: \"config.toml 原文\" }（对齐上游 CodexProviderPreset 的 auth/config 字段）。"
                   : root.appName === "gemini"
                     ? "settingsConfig（JSON 对象）。gemini：env 对象内放 GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY / GEMINI_MODEL（对齐上游预设与 backend json_to_env）。"
-                    : "settingsConfig（JSON 对象）。claude 常用 env.ANTHROPIC_BASE_URL / ANTHROPIC_API_KEY。"
+                    : root.appName === "claude"
+                      ? "settingsConfig（JSON 对象）。claude 常用 env.ANTHROPIC_BASE_URL / ANTHROPIC_API_KEY。"
+                      : "settingsConfig（JSON 对象）。按该应用的配置格式填写。"
         }
 
         // ⚠ 光标延迟根因修复（2026-12-29 用户报「设置 JSON 区打字卡顿」）：旧形态
