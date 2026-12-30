@@ -96,6 +96,7 @@ Item {
         var count = 0;
         for (var k in page.visibleApps) if (page.visibleApps[k]) ++count;
         if (!visible && count <= 1) return;
+        var prev = JSON.parse(JSON.stringify(page.visibleApps));
         var next = JSON.parse(JSON.stringify(page.visibleApps));
         next[appId] = visible;
         page.visibleApps = next;
@@ -105,7 +106,9 @@ Item {
         // 因此保留 load 时拿到的完整对象不可行（load 未存底），这里显式合并可见性。
         Api.invoke("save_settings", { settings: { visibleApps: next } })
             .catch(function (e) {
-                // 失败回滚显示并报错
+                // 失败回滚显示并报错，同时撤回侧栏的乐观显隐
+                page.visibleApps = prev;
+                Theme.AppEvents.emit("visible-apps-changed", prev);
                 page.loadError = e && e.message ? e.message : String(e);
             });
     }

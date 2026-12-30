@@ -1077,7 +1077,8 @@ Item {
                 control._notify.show(Theme.I18n.tr("notifications.settingsSaved",
                                                    "设置已保存"), "", "success")
                 // 只有目录真变了才提示重启（上游唯一判据 appDirChanged）。
-                control.restartConfirm.open()
+                // restartConfirm 是子项 id（非根属性），不能写 control.restartConfirm。
+                restartConfirm.open()
             })
             .catch(function (error) {
                 control._appCfgDirBusy = false
