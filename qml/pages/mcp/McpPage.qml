@@ -528,6 +528,7 @@ Item {
                          "", "success")
         }).catch(function (error) {
             _importing = false
+            load()   // 与 importAll 一致：best-effort 可能已写入部分，刷新列表
             _notify.show("import_mcp_from_apps", _errorText(error), "error")
         })
     }

@@ -193,7 +193,11 @@ Fluent.DialogBoxCore {
             return;
         }
         if (additiveSkipApps.indexOf(app) >= 0) return;   // ②/③ 的跳过档
-        if (liveReadApps.indexOf(app) < 0) return;        // 其余（openclaw 等）不读
+        if (app === "openclaw") {                          // 上游 openclaw 专属单供应商 live 读取
+            _loadOpenclawLive(provider, seq);
+            return;
+        }
+        if (liveReadApps.indexOf(app) < 0) return;        // 其余不读
         // ② 代理接管：live 配置已被代理改写，读它会显示代理地址/占位符 ⇒ 回退
         // SSOT（上游 :220-224）。接管状态异步取得，判定放在它 resolve 之后；
         // 命令不可用（未注册/失败）时 takeoverStatus 为 null ⇒ 按未接管继续读。
@@ -225,6 +229,21 @@ Fluent.DialogBoxCore {
                 errorMessage = "读取实时配置失败，显示的是库中存档："
                                + String(e && e.message ? e.message : e);
             });
+    }
+
+    // ②.5 OpenClaw：上游 EditProviderDialog.tsx:247-260 用 get_openclaw_live_provider
+    // 按 provider.id 读单家 live 对象；失败静默回退 SSOT（同上游 catch 分支）。
+    function _loadOpenclawLive(provider, seq) {
+        Api.invoke("get_openclaw_live_provider", { providerId: provider.id })
+            .then(function (live) {
+                if (seq !== root._liveSeq) return;
+                if (live === undefined || live === null) return;
+                if (typeof live !== "object" || Array.isArray(live)) return;
+                var newText = JSON.stringify(live, null, 2);
+                configDraft = newText;
+                settingsTextEdit.text = newText;
+            })
+            .catch(function () { /* 读取失败回退库中存档，不打断编辑 */ });
     }
 
     // ③ 通用 live 读取：先确认编辑的正是当前生效供应商，再读 live。

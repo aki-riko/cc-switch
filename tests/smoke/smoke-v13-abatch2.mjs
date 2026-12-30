@@ -55,6 +55,7 @@ function loadMockJs(file, extraCtx) {
     const initFn = extractBlock(formSrc, "function _loadInitialSettings(provider, app)");
     const evFn = extractBlock(formSrc, "function _loadEditorView(provider, app, seq)");
     const liveFn = extractBlock(formSrc, "function _readLiveForCurrent(provider, app, seq)");
+    const ocFn = extractBlock(formSrc, "function _loadOpenclawLive(provider, seq)");
     const takeFn = extractBlock(formSrc, "function loadTakeoverStatus()");
     const m = loadMockJs("qml/pages/providers/mock.js");
     const hooks = ["setLiveSettings", "setLiveSettingsError", "liveSettingsOf",
@@ -98,13 +99,14 @@ function loadMockJs(file, extraCtx) {
             Object.defineProperty(globalThis, "errorMessage", {
                 get() { return __errMsg; }, set(v) { __errMsg = v; },
             });
-            var editorViewApps = ["claude", "codex", "gemini"];
+            var editorViewApps = ["claude", "codex", "gemini", "grokbuild", "agy"];
             var liveReadApps = ["claude-desktop", "hermes"];
             var additiveSkipApps = ["opencode", "pi", "mcode", "kimi", "qoder", "dsh",
                                     "omp", "copilot", "workbuddy", "codebuddy", "zcode"];
             ${initFn}
             ${evFn}
             ${liveFn}
+            ${ocFn}
             ${takeFn}
             function run(provider, app) { _loadInitialSettings(provider, app); }
         `, ctx);
@@ -214,14 +216,28 @@ function loadMockJs(file, extraCtx) {
               "L-5 read 失败静默回退：draft 不动且无提示（上游 :273-276 空 catch）");
     }
 
-    // L-6 ② additive/openclaw/名单外 ⇒ 一条命令都不发
+    // L-6 ② additive/名单外 ⇒ 一条命令都不发
     {
-        for (const app of ["kimi", "opencode", "zcode", "openclaw", "grokbuild-x"]) {
+        for (const app of ["kimi", "opencode", "zcode", "grokbuild-x"]) {
             const ctx = buildVm(() => ({}));
             ctx.run({ id: "p1" }, app);
             await settle();
             check(ctx.__calls.length === 0, "L-6 " + app + " 不触发任何读取");
         }
+    }
+    // L-6b openclaw 专属分支：上游 :247-260 调 get_openclaw_live_provider 并替换草稿
+    {
+        const ctx = buildVm((cmd) => {
+            if (cmd === "get_openclaw_live_provider") return { live: { baseUrl: "https://oc.example" } };
+            return {};
+        });
+        ctx.__configDraft = '{"ssot":true}';
+        ctx.run({ id: "oc1" }, "openclaw");
+        await settle();
+        const call = ctx.__calls.find((c) => c.cmd === "get_openclaw_live_provider");
+        check(call && call.args && call.args.providerId === "oc1"
+                  && ctx.__configDraft.indexOf("oc.example") >= 0,
+              "L-6b openclaw 调 get_openclaw_live_provider{providerId} 并替换配置草稿");
     }
 
     // L-7 会话令牌：editorView 在途回包在窗口重开后作废
