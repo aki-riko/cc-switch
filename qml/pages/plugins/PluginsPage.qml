@@ -468,8 +468,6 @@ Item {
             // V1.3 L 批第二批（L7）：文案键按应用功能位二选一、显示名用品牌名。
             // gateway 类应用（openclaw）的提示与 session 类不同。
             // v13 整改：说明文字移入视图切换组右侧小字区，顶部腾给 tabs＋搜索一行对齐
-            Item { Layout.fillWidth: true }
-
             // 视图切换（upstream SegmentedControl items :556-571 的 installed/discover 两项；
             // marketplaces 项本页未实现市场管理视图，故不加）。计数用真实长度：
             // viewDiscoverCount/viewInstalledCount 各带 {{count}} 插值。
@@ -507,12 +505,16 @@ Item {
                 }
             }
 
+            Item { Layout.fillWidth: true }
+
             // v13 整改：搜索与计数并入顶部工具行右侧成组（原独立行孤悬问题消除）
             RowLayout {
                 spacing: Theme.Constants.spacing.s
                 visible: page.view !== "marketplaces"
                 Fluent.LineEdit {
+                    id: searchField
                     Layout.preferredWidth: 240
+                    Layout.maximumWidth: 240   // 同 AppsPage.qml:253：防 RowLayout 拉伸
                     inputType: Fluent.Enums.input.type_search
                     placeholderText: Theme.I18n.tr("pluginsPage.searchPlaceholder", "搜索插件")
                     onTextEdited: page.searchQuery = text
@@ -520,7 +522,7 @@ Item {
                 Components.AppButton {
                     visible: page._searchNorm !== ""
                     text: Theme.I18n.tr("common.clear", "清除")
-                    onClicked: { searchField.text = ""; page.searchQuery = ""; }  // qmscope-exempt（searchField 为本页已声明输入框 id）
+                    onClicked: { searchField.text = ""; page.searchQuery = ""; }
                 }
                 Fluent.Label {
                     type: Fluent.Enums.label.type_caption
@@ -685,7 +687,7 @@ Item {
                         Layout.alignment: Qt.AlignHCenter
                         text: Theme.I18n.tr("common.clear", "清除")
                         onClicked: {
-                            searchField.text = "";  // qmscope-exempt（searchField 为本页已声明输入框 id）
+                            searchField.text = "";
                             page.searchQuery = "";
                         }
                     }
@@ -1003,6 +1005,7 @@ Item {
                     Fluent.LineEdit {
                         id: marketSourceField
                         Layout.preferredWidth: 320
+                        Layout.maximumWidth: 320   // 同上：防被 RowLayout 拉伸
                         placeholderText: "owner/repo"
                         enabled: !page.addingMarket
                         text: page.marketSourceInput

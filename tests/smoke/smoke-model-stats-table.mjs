@@ -81,7 +81,9 @@ if (colBlock) {
 }
 
 // 时间范围/应用切换均须刷新本表（对齐 loadLogs/loadPricingSources 的接线点）
-const appClick = pageSrc.match(/page\.appType = modelData\.value;([\s\S]*?)\}/);
+// 应用切换处理器在 onItemClicked(index) 内已解析 target = page._appOptions[index]；
+// 这里不能用非 delegate 作用域里不存在的 modelData（旧断言把 ReferenceError 当契约钉住了）。
+const appClick = pageSrc.match(/page\.appType = target\.value;([\s\S]*?)\}/);
 check(appClick && /page\.loadModelStats\(\)/.test(appClick[1]),
       "MS-10 切应用时刷新模型统计表");
 const rangeClick = pageSrc.match(/page\.rangePreset = modelData\.value;([\s\S]*?)\}/);

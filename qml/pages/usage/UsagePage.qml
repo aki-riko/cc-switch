@@ -717,7 +717,7 @@ Item {
                 onItemClicked: function (index) {
                     var target = page._appOptions[index];
                     if (!target || target.value === page.appType) return;
-                    page.appType = modelData.value;  // MS-10 契约：切应用必须触发 loadModelStats
+                    page.appType = target.value;  // MS-10 契约：切应用必须触发 loadModelStats
                     page.reload();
                     page.loadLogs(true);
                     page.loadModelStats();

@@ -69,13 +69,12 @@ Item {
     property string _appFilter: "claude"
     readonly property var _appTabs: ["claude", "codex", "gemini"]
     // 「启用到应用」矩阵列（上游 MatrixCell 移植，2026-12-27 用户批准「移植矩阵」）：
-    // 上游列＝APP_IDS_WITH.skills（appSpecs.ts:372-377，17 项）∩ useVisibleAppIds
-    // （UnifiedSkillsPanel.tsx:153，应用页设为显示的应用）。本端无 visibleApps 设置
-    // 读取 ⇒ 取 mcp.unifiedPanel.apps 词典 8 应用中 skills:true 的 7 个
-    // （appSpecs.ts openclaw skills:false 排除）；显示名走既有 apps.<id> 词典键
-    // （SettingsPage:405-411 同款先例）。
+    // MCP 矩阵已有 17 列（appSpecs.ts 中除 Claude Desktop/OpenClaw 外全部 skills:true）；
+    // 与后端 SkillApps 的 17 个布尔字段、McpPage._matrixApps 保持同一列集合与顺序。
     readonly property var _matrixApps: ["claude", "codex", "gemini", "grokbuild",
-                                        "opencode", "hermes", "mcode"]
+                                        "opencode", "agy", "copilot", "dsh", "kimi",
+                                        "workbuddy", "codebuddy", "mcode", "hermes",
+                                        "pi", "omp", "zcode", "qoder"]
     // 矩阵几何常量（表头与格子**同一处定义、两处引用**，杜绝列距再漂）：
     // 值照上游——列容器 w-9＝36px（AppMatrix.tsx:130 格 span、:253 列头 span 同一个
     // className "flex w-9 shrink-0 justify-center"），格体 h-7 w-7＝28px 点击区
@@ -124,7 +123,9 @@ Item {
     // 「缩写＋启用计数」两行，tooltip 走同一 columnAria 语义键；全名不进列头。
     readonly property var _matrixColLabel: ({
         claude: "CL", codex: "CX", gemini: "GE", grokbuild: "GB",
-        opencode: "OC", hermes: "HE", mcode: "MC"
+        opencode: "OC", agy: "AG", copilot: "CP", dsh: "DS", kimi: "KM",
+        workbuddy: "WB", codebuddy: "CB", mcode: "MC", hermes: "HE",
+        pi: "PI", omp: "OM", zcode: "ZC", qoder: "QD"
     })
     readonly property var _notify: Components.Toast {}
 
@@ -907,6 +908,16 @@ Item {
                 anchors.centerIn: parent
                 title: Theme.I18n.tr("skills.emptyDescription", "添加技能仓库以发现可用的技能")
                 icon: "Code"
+                Components.AppButton {
+                    text: Theme.I18n.tr("skillsPage.moreMenu.repos", "仓库管理")
+                    onClicked: control.openRepoManager()
+                }
+                Components.AppButton {
+                    primary: true
+                    text: Theme.I18n.tr("skillsPage.add", "添加 Skill")
+                    enabled: !control._installing
+                    onClicked: control.requestInstall(null)
+                }
             }
         }
 

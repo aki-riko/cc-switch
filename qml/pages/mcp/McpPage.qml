@@ -645,6 +645,9 @@ Item {
             Fluent.LineEdit {
                 id: searchField
                 Layout.preferredWidth: 320
+                // 仅 preferred 会被 RowLayout 拉伸吃满整行（同 AppsPage.qml:253 注释），
+                // 必须给 maximumWidth 才是上游 w-[320px] 的定宽搜索框。
+                Layout.maximumWidth: 320
                 inputType: Fluent.Enums.input.type_search
                 placeholderText: Theme.I18n.tr("mcpPage.searchPlaceholder", "搜索名称、命令或地址")
                 onTextEdited: control._searchQuery = text
@@ -873,7 +876,9 @@ Item {
             // 行尾 64px 留白）。左/右内缘与下方卡片行内容区对齐（列表 24 + 卡片内 16）。
             RowLayout {
                 id: matrixHeader
-                visible: !control._loading && control._visibleIds.length > 0
+                // 勾选某格后 load() 会把 _loading 置 true；表头若跟着隐藏会让列表
+                // 闪跳上移（header.bottom→parent.top）。只在确实没有行时隐藏。
+                visible: control._visibleIds.length > 0
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right

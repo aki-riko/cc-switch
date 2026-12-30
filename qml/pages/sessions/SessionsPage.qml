@@ -1055,6 +1055,7 @@ Item {
 
             Fluent.LineEdit {
                 Layout.preferredWidth: 280
+                Layout.maximumWidth: 280   // 同 AppsPage.qml:253：防 RowLayout 拉伸
                 inputType: Fluent.Enums.input.type_search
                 placeholderText: "搜索标题、目录或会话 ID"
                 onTextEdited: page.query = text

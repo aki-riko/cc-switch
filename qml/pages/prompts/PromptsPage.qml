@@ -345,6 +345,7 @@ Item {
             Fluent.LineEdit {
                 id: searchField
                 Layout.preferredWidth: 300
+                Layout.maximumWidth: 300   // 同 AppsPage.qml:253：防 RowLayout 拉伸
                 inputType: Fluent.Enums.input.type_search
                 placeholderText: Theme.I18n.tr("prompts.searchPlaceholder", "搜索名称、说明或正文")
                 onTextEdited: page.searchQuery = text
