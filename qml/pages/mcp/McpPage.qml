@@ -111,7 +111,9 @@ Item {
     // cancel_mcp_connectivity_checks { batchId }（mcp.ts:38-42，返回 null，无事件）。
     function checkConnectivity() {
         _cancelRunningChecks()
-        var ids = _serverIds().filter(function (id) { return _enabledFor(id) })
+        // 上游 isEnabled＝APP_IDS_WITH.mcp.some(app => server.apps[app])：在任一
+        // 受管应用启用即检查（矩阵改造后已无「当前 tab 应用」，旧 _enabledFor 只认 claude）。
+        var ids = _serverIds().filter(function (id) { return _isEnabledAnywhere(id) })
         if (ids.length === 0) return
         _connGeneration += 1
         var gen = _connGeneration
