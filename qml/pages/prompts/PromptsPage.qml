@@ -88,9 +88,16 @@ Item {
         Api.invoke("get_prompts", { app: app }).then(function (map) {
             if (page.currentApp !== app) return; // 切 tab 丢弃过期结果
             page.prompts = page._sorted(map || {});
-            // 选中项失效时清掉
+            // 选中项失效（或首次加载时为空）→ 自动选中当前启用项；没有启用项则选第一条。
+            // 否则右侧预览卡片永远是一块空白（有数据截图实测），用户点过某行才有内容。
             var still = page.prompts.some(function (p) { return p.id === page.selectedId; });
-            if (!still) page.selectedId = "";
+            if (!still) {
+                var pick = "";
+                for (var i = 0; i < page.prompts.length; ++i)
+                    if (page.prompts[i].enabled === true) { pick = page.prompts[i].id; break; }
+                if (pick === "" && page.prompts.length > 0) pick = page.prompts[0].id;
+                page.selectedId = pick;
+            }
             page.loading = false;
         }).catch(function (e) {
             if (page.currentApp !== app) return; // 同上：过期请求的错误也不落屏
@@ -455,10 +462,11 @@ Item {
 
                             Layout.fillWidth: true
                             // PKG-prompts：手拼三件套+整卡 MouseArea → AppCard
-                            // （clickEnabled+clicked()，同一赋值目标不变）。高度沿用原公式；
-                            // 选中态高亮改走 cardType（hover 型＝边框+底色差异由框架给）。
-                            // layout-fill-exempt（AppCard delegate 手算高度，ColumnLayout 遵守显式 height）
-                            height: col.implicitHeight + Fluent.Enums.spacing.l * 2
+                            // （clickEnabled+clicked()，同一赋值目标不变）。
+                            // 高度改由 Card.autoHeight 按内容自撑：旧公式
+                            // col.implicitHeight + spacing.l*2 在动作行加入后低估，
+                            // 按钮溢出卡片压住下一行（有数据截图实测）。
+                            autoHeight: true
                             clickEnabled: true
                             cardType: selected ? Fluent.Enums.card.type_hover
                                                : Fluent.Enums.card.type_default
@@ -466,14 +474,10 @@ Item {
 
                             ColumnLayout {
                                 id: col
-                                // Card default property → contentLoader.data 自带
-                                // contentPadding 边距（Card.qml:26）⇒ 不再加 margins。
-                                // 🔴 R1b 修复（同 AppsPage R1 根因）：Card 的内容容器
-                                // contentLoader 是 **Item 不是 Layout**（Card.qml:252），
-                                // Layout.fillWidth 对它无效 ⇒ 内层拿不到宽度上限。
-                                // 改用 anchors.fill: parent（contentLoader 非 autoHeight
-                                // 形态按 anchors 撑满，Card.qml:256-263）。
-                                anchors.fill: parent
+                                // Card.autoHeight 契约（Card.qml:30 注释）：内容用
+                                // width: parent.width 自然堆叠撑高，不要 anchors.fill
+                                // （fill 的子项不计入 childrenRect）。
+                                width: parent.width
                                 spacing: Fluent.Enums.spacing.xs
 
                                 RowLayout {
@@ -517,7 +521,10 @@ Item {
 
                                 RowLayout {
                                     spacing: Fluent.Enums.spacing.s
-                                    visible: item.selected
+                                    // 动作行常驻（对齐上游 PromptListItem：启用/停用、编辑、
+                                    // 更多恒在）。原先 visible: item.selected，选中后动态显隐
+                                    // 时卡片高度未随内容更新，按钮溢出卡片压住下一行（有数据
+                                    // 截图实测）。
 
                                     Fluent.Button {
                                         text: "编辑"

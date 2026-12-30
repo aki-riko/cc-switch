@@ -92,9 +92,16 @@ Fluent.MaskedDialog {
             name: _name.trim() !== "" ? _name.trim() : _id.trim(),
             description: _description,
             server: spec,
+            // 新建默认启用到全部 17 个受管应用（对齐上游 appsOf：新建时
+            // defaults=visibleAppIds，默认可见应用全部为 true；原实现只给 6 个旧键
+            // 且全 false，新建后必须逐个手点矩阵才生效）。
             apps: (control.draft && control.draft.apps) ? control.draft.apps
-                                                        : { claude: false, codex: false, gemini: false,
-                                                            opencode: false, openclaw: false, hermes: false }
+                                                        : { claude: true, codex: true, gemini: true,
+                                                            grokbuild: true, opencode: true, agy: true,
+                                                            copilot: true, dsh: true, kimi: true,
+                                                            workbuddy: true, codebuddy: true,
+                                                            mcode: true, hermes: true, pi: true,
+                                                            omp: true, zcode: true, qoder: true }
         }
         return out
     }
