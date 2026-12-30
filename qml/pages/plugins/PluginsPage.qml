@@ -176,7 +176,7 @@ Item {
                 page.marketsLoading = false;
             })
             .catch(function (err) {
-                page.markets = null;
+                page.marketplaces = null;
                 page.marketsError = err && err.message ? err.message : String(err);
                 page.marketsLoading = false;
             });
