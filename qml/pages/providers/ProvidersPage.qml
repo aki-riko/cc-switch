@@ -53,8 +53,11 @@ Item {
         { key: "kimi", text: "Kimi" }
     ]
 
-    // 上游 additive 值域的子集（本页 tab 内）：这些应用的卡片显示「移出配置」
-    readonly property var additiveApps: ["kimi"]
+    // 上游 additive 值域（appSpecs.ts additive:true）：切换＝add_provider_to_live_config、
+    // 卡片显示「启用」＋「移出配置」。侧栏已扩全 19 应用，不再只限旧三 tab 子集。
+    readonly property var additiveApps: ["opencode", "openclaw", "hermes", "pi", "mcode",
+                                         "kimi", "dsh", "omp", "copilot", "workbuddy",
+                                         "codebuddy", "zcode", "qoder"]
 
     readonly property bool isAdditiveApp: additiveApps.indexOf(currentApp) >= 0
 

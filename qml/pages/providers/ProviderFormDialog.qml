@@ -162,8 +162,8 @@ Fluent.DialogBoxCore {
     // 打开表单时拉一次的接管状态（appId → bool）；null＝未知/查询失败 ⇒ 按未接管。
     property var takeoverStatus: null
 
-    // ① editorView 族（本表单 tab 内可编辑的应用）
-    readonly property var editorViewApps: ["claude", "codex", "gemini"]
+    // ① editorView 族（appSpecs editorView:true 的五个；backend editor_view 亦覆盖这五支）
+    readonly property var editorViewApps: ["claude", "codex", "gemini", "grokbuild", "agy"]
     // ③ 通用 live 读取的适用应用（上游 editorView=false ∧ 非 additive ∧ 非 openclaw）
     readonly property var liveReadApps: ["claude-desktop", "hermes"]
     // ③ 的跳过名单（上游 :231-243 原样；命中即不读，与不在 liveReadApps 等效，

@@ -40,7 +40,11 @@ Fluent.MaskedDialog {
 
     property string currentApp: "claude"
 
-    readonly property var appOptions: ["claude", "codex", "gemini"]
+    // 与 SkillApps 后端 17 个受管应用一致（原只列 3 个，其余应用无法作为安装目标）
+    readonly property var appOptions: ["claude", "codex", "gemini", "grokbuild",
+                                       "opencode", "agy", "copilot", "dsh", "kimi",
+                                       "workbuddy", "codebuddy", "mcode", "hermes",
+                                       "pi", "omp", "zcode", "qoder"]
 
     function openFor(existingSkill, app) {
         var s = existingSkill || {}
@@ -167,11 +171,13 @@ Fluent.MaskedDialog {
                 color: Fluent.Enums.textColor.secondary
                 text: "currentApp"
             }
-            Fluent.SegmentedControl {
-                items: control.appOptions
+            Fluent.ComboBox {
+                model: control.appOptions
+                Layout.preferredWidth: 220
                 currentIndex: Math.max(0, control.appOptions.indexOf(control.currentApp))
-                onItemClicked: function (index) {
-                    control.currentApp = control.appOptions[index]
+                onActivated: function (index) {
+                    if (index >= 0 && index < control.appOptions.length)
+                        control.currentApp = control.appOptions[index]
                 }
             }
         }

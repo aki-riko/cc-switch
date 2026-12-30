@@ -240,8 +240,8 @@ function loadMockJs(file, extraCtx) {
 
     // L-8 源接线断言：分支表与上游一致
     {
-        check(/readonly property var editorViewApps: \["claude", "codex", "gemini"\]/.test(formSrc),
-              "L-8a editorViewApps＝本表单可达的 editorView 族三项");
+        check(/readonly property var editorViewApps: \["claude", "codex", "gemini", "grokbuild", "agy"\]/.test(formSrc),
+              "L-8a editorViewApps＝上游 appSpecs editorView 族五项（侧栏已可达全部应用）");
         check(/readonly property var liveReadApps: \["claude-desktop", "hermes"\]/.test(formSrc),
               "L-8b liveReadApps＝上游通用读取档在本表单内可达的两项");
         check(/additiveSkipApps/.test(formSrc) && /_loadInitialSettings/.test(formSrc)
