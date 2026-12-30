@@ -1,5 +1,102 @@
 # HANDOVER — cc-switch-prismqml
 
+## 最新交接（2026-12-31，优先阅读）
+
+> 本节记录最近的架构/界面整改；与下方旧章节（截至 2026-12-27）冲突处，以本节为准。
+> 路径写法沿用 §0 占位符（`<项目根>`、`<Qt 目录>` 等）。
+
+### 仓库与产物状态
+
+- 分支 `prismqml`，远端 `origin` 指向 fork `aki-riko/cc-switch`，当前 HEAD
+  `1f1c49360 fix(providers): 非核心应用不再套用 Claude 预设与 env 种子`（已推送）。
+- 发布目录 `<项目根>/dist/cc-switch-prismqml-v0.1.0/`；最近一次 `verify-package`
+  四套件全部通过（`PACKAGE_VERIFY_ALL_OK`）。包内 exe MD5
+  `EC7AD1474CC7E25011FF3883A0EC9EDA`（来自 `rust-host` release 构建）。
+- 最近一轮 `package.ps1` 因用户正在运行 `cc-switch.exe` 占用包内
+  `data/.../cc-switch.db` 未能复制数据；已手动同步当前变更 QML 到 `dist/.../qml/`
+  并通过 `verify-package`。**完整重打前请先关闭所有 `cc-switch.exe` 进程。**
+
+### 最近完成的主要改动（按主题）
+
+- **主窗口/侧栏**：`qml/shell/NavWindowShell.qml` 使用 PrismQML
+  `WindowsLeftNavigation`；修掉标题与折叠钮重叠（`_leftPaneToggleVisible: false`）、
+  去掉标题栏搜索框（`titleBarCenterContent: null`）。
+- **19 个应用槽位**：侧栏现按上游 `AppType::ALL` 顺序挂全 19 个应用；应用行带
+  `visible` 字段受 `get_settings().visibleApps` 控制，`AppsPage` 的「侧栏显示」开关经
+  `Theme.AppEvents "visible-apps-changed"` 实时更新侧栏（保存失败会回滚）。
+  `AppsPage.appRequested` 已在新壳 `_wirePageSignals()` 接线。
+- **启动开销**：新增 `qml/pages/providers/ProvidersPageSlot.qml` 轻量包装页，19 个应用槽
+  首次显示时才加载真正 `ProvidersPage.qml`（保留 `slotAppId`/`probeOpenForm` 转发）；
+  避免 19 份重页面同时 eager 预加载拖慢启动。
+- **ProvidersPage / 表单**：去掉页内重复 `AppTabBar`（应用由侧栏决定）；
+  `additiveApps` 扩为上游 13 个 additive 应用；`ProviderFormDialog` 的
+  `editorViewApps` 扩为 5 应用（含 grokbuild/agy），补 `openclaw` 的
+  `get_openclaw_live_provider` live 读取分支；非 claude/codex/gemini 不再套用
+  Claude 预设或 Claude env 种子；修掉 `onClosed: closed()` 自递归导致的
+  `RangeError: Maximum call stack size exceeded`（基类已有 `closed` 信号，切勿再在
+  `onClosed` 里调 `closed()`）。
+- **MCP 页**：从旧的 Claude/Codex/Gemini 分段 tab 改为上游式布局：顶部动作行
+  （检查连通性/从应用导入/添加 MCP/重写配置）、搜索行+计数+覆盖说明、17 应用矩阵表
+  （名称/摘要/状态点/每应用 CheckBox/编辑删除）；连通性检查改用 `_isEnabledAnywhere`
+  （任一受管应用启用即检查）；导入加 `_importing` 防重入，失败分支统一 `load()` 刷新，
+  去掉 importSelected 的重复扫描；新建 MCP 默认 apps 覆盖 17 应用；修掉加载刷新时表头
+  闪烁隐藏。
+- **Skills/Plugins/Prompts/Auth/Apps/Settings/Usage 修复**：
+  - Skills：去掉重复应用 tab、顶部动作收一行；矩阵扩为 17 应用；空态加仓库管理/添加
+    Skill 按钮；`SkillInstallDialog` 目标应用改 17 项下拉；`SkillImportDialog` 高度改
+    `listCol.implicitHeight`；修复矩阵布局相关测试断言。
+  - Plugins：补 `searchField` id（清除按钮不再 ReferenceError）、搜索框加
+    `Layout.maximumWidth`、`loadMarkets` 失败分支 `page.markets` 笔误改为
+    `page.marketplaces`、顶部 tabs/搜索对齐调整。
+  - Prompts：搜索框限宽；加载后自动选中启用项/首条（右侧预览不再空白）；卡片动作行
+    常驻并改 `Card.autoHeight` 修掉按钮溢出下一行。
+  - Auth：空态去掉「登录流程本轮未实现」误导文案，改为引导「添加账号」。
+  - Apps/Settings/Usage 等：用量页应用筛选误用未定义 `modelData.value` 改
+    `target.value`（并更新 MS-10 断言）；会话页删除确认改正确 id
+    `deleteConfirmDlg`；设置页应用配置目录切换的 `restartConfirm` 修正为直接 id 引用；
+    检测代理按钮 `style_borderless` 改合法 `style_default`；
+    `ProviderCard.setDefaultLabels` 不再用 `parent.setDefaultModels`，改用
+    `_defaultModelOptions()`；`EmptyState` 副文案与操作按钮不再重叠；AppsPage
+    visibleApps 保存失败回滚。
+- **宿主导航测试同步**：`rust-host/src/main.rs` 的 `TOP_ORDER` 改为 26 项
+  （19 app + 7 全局）以匹配新侧栏；`nav_label_candidates` 适配新显示名
+  （Claude Code / Gemini CLI 等）；`_navHighlightReadout` 上限 24→64，避免漏采
+  底部「应用/设置」高亮。`route-smoke` 仍只遍历原 12 个 ROUTE_KEYS，全部通过。
+
+### 验证入口与最近结果
+
+- 九道静态门禁：按 AGENTS.md 顺序全部 exit 0。
+- 全部 32 个 `tests/smoke/smoke-*.mjs`：全部通过。
+- `tools/verify-package.ps1 -PackageDir <项目根>/dist/cc-switch-prismqml-v0.1.0`
+  （需 `QT_HOST_PATH=<Qt 目录>`）：smoke/selftest/route-smoke/tray-smoke 全过。
+- 直跑 `target/release/cc-switch-host.exe --route-smoke`（offscreen）：
+  `ROUTE_SMOKE_ALL_OK pages=12`。
+- offscreen 截图脚本参考 `_scratch/nav-window-spike/settings-width/run-shot-one.ps1`
+  与 `_scratch/mcp-snap-out/` 等；样例数据造数脚本会写 `_scratch/`（不入库）。
+
+### 构建/打包注意事项
+
+- `rust-host/build.ps1` 构建时若默认落在 `rust-host/target` 遇 `aws-lc-sys` NASM
+  失败，复用项目 `target` 可增量成功：
+  `CARGO_TARGET_DIR=<项目根>/target PRISM_VCVARS64=<VS BuildTools vcvars64.bat>
+  QT_HOST_PATH=<Qt 目录> pwsh -File rust-host/build.ps1 -Jobs 4`。
+- 打包：`QT_HOST_PATH=<Qt 目录> pwsh -File rust-host/package.ps1
+  -ExeDir <项目根>/target/release -Version v0.1.0`；用户 app 运行时可能锁
+  `dist/.../data`，需先关闭进程；若只改 QML 可用 robocopy 同步 `qml/` 后重跑
+  `verify-package`。
+- 运行/截图一律 `QT_QPA_PLATFORM=offscreen`，不弹可见窗口；临时产物放 `_scratch/`。
+
+### 已知遗留 / 后续可查项
+
+- 真实数据下部分页面仍为简化版：Auth 长尾登录目标、Plugins 市场/CLI、Sessions 数据、
+  Settings 各分区细节尚未逐条人工点击验收；`route-smoke` 只验加载/导航不模拟点击。
+- `ProvidersPage` 对非核心应用仍使用通用 JSON 表单（无各应用专属表单字段），但已不再
+  错套 Claude 预设/种子；`SkillInstallDialog` 仍是手工字段表单而非仓库模板选择。
+- `route-smoke` 在 CPU 高负载时对启动等待窗口敏感（曾出现首轮 `stack=NULL` 超时），
+  正常负载下通过；如再出现先查 CPU 占用而非改断言。
+- 旧章节 §0~§6 中的路径/构建记录部分已过时（例如 subst T: 已退役、crate 现为
+  `prismqml 0.11.1`），以本节及 `AGENTS.md`、`docs/PACKAGE.md` 为准。
+
 > 交接文档。数字全部取自 `docs/STATUS.md`、`docs/UI_COVERAGE.md`、`rust-host/README.md` 等现有实测记录（截至 2026-12-23 17:53），未编造。
 
 ## 0. 路径占位符映射表（公开仓库的唯一权威来源）
@@ -170,16 +267,16 @@
   ⚠ 工具坑一条：add-smoke-guard 的期望值优先取 `.guard-count`（运行时实测值），没有该文件
   才回落静态 `check(` 计数 ⇒ 断言写在 for 循环里时静态计数必然低估。二选一：靠
   `.guard-count`，或像本轮一样把循环展开成显式调用点；别混用。
-- **v1218 操作列呼吸余量（用户 2026-12-26 指示「放宽到 8px」，已完成）**：删除按钮右端由贴边
-  推到距面板内容右界 **9px**（pricing 与 billing-edit、1280 与 1600 四张图一致）。实现两处：
-  `_actionColSlack = spacing.m` ＋ 操作列 RowLayout 实宽取 `(_cols[5].w + slack)`。
-  判据＝「同一按钮上下边框横段的公共 x 区间右端 vs 面板纯白右界」，不用「有无暗像素越界」
-  ——后者被遮罩灰底(≈102)污染，前几轮正是因此反复误判裁切与否。
-  🔴 **六次出图才找对的机制，别再试**：两枚 Button 在操作列 RowLayout 内部**居中**，故按钮组
-  右端不随 `_columns[].fixedWidth` 线性移动。实测无效的四条——①加宽 slack(m→xl)：整组居中
-  漂移、右端恒 1218；②`RowLayout.rightPadding`/`.leftMargin`：Qt 6.11 无此二属性，引擎报
-  `Cannot assign to non-existent property`；③列内首/尾放 `Item{Layout.preferredWidth}` 占位：
-  右端不动；④只改父 Row 的 `rightPadding`：位置器语义下只扩大自身隐含宽、不移子项。
+- **v1218 操作列呼吸余量（用户 2026-12-26 指示「放宽到 8px」，已完成）**：删除按钮右端由贴边
+  推到距面板内容右界 **9px**（pricing 与 billing-edit、1280 与 1600 四张图一致）。实现两处：
+  `_actionColSlack = spacing.m` ＋ 操作列 RowLayout 实宽取 `(_cols[5].w + slack)`。
+  判据＝「同一按钮上下边框横段的公共 x 区间右端 vs 面板纯白右界」，不用「有无暗像素越界」
+  ——后者被遮罩灰底(≈102)污染，前几轮正是因此反复误判裁切与否。
+  🔴 **六次出图才找对的机制，别再试**：两枚 Button 在操作列 RowLayout 内部**居中**，故按钮组
+  右端不随 `_columns[].fixedWidth` 线性移动。实测无效的四条——①加宽 slack(m→xl)：整组居中
+  漂移、右端恒 1218；②`RowLayout.rightPadding`/`.leftMargin`：Qt 6.11 无此二属性，引擎报
+  `Cannot assign to non-existent property`；③列内首/尾放 `Item{Layout.preferredWidth}` 占位：
+  右端不动；④只改父 Row 的 `rightPadding`：位置器语义下只扩大自身隐含宽、不移子项。
   生效的是把 **RowLayout 自身宽度**加上 slack。冒烟 CL-9／CL-9b 断言这两处表达式存在。
 - **v0.1.0 重打包与验收（指挥官第②条，2026-12-26 夜完成）**：exe SHA256 `ef3e6d9c…fa1ecd9`
   （54,008,832 B）核过；九门禁 exit 0、冒烟 123＋44 全过；`package.ps1 -Version v0.1.0` 覆盖重建
