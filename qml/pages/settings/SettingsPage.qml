@@ -1750,12 +1750,9 @@ Item {
                             model: control._detectedProxies
                                 ? control._detectedProxies.length : 0
                             delegate: Components.AppButton {
-                                // PrismQML button.style_* 合法集里没有 secondary
-                                // （grep PrismEnums 得 borderless/default/filled/fixed/
-                                // gradient/hyperlink/icon/orbit/pulse/ring/skeleton/
-                                // solid/text/transparent）；上游 variant="secondary" 是
-                                // 浅底次要按钮，本库最接近的是 borderless。
-                                style: Fluent.Enums.button.style_borderless
+                                // PrismQML button.style_* 无 borderless；浅底次要按钮用 default
+                                // （合法枚举：default/primary/transparent/filled/text/hyperlink/gradient）。
+                                style: Fluent.Enums.button.style_default
                                 text: control.detectedUrlAt(index)
                                 onClicked: control.selectDetectedProxy(index)
                             }

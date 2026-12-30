@@ -546,7 +546,8 @@ Item {
     /// property_string("objectName") 取回）。格式分号分隔，便于解析。
     function toolRowDiagnostics() {
         const w = toolRow.width
-        const rp = toolRow.rightPadding
+        // toolRow 现为 RowLayout（无 rightPadding 属性），右留白由外部 Layout.rightMargin 承担
+        const rp = Theme.Constants.contentPadding
         const limit = w - rp
         var parts = []
         var over = 0

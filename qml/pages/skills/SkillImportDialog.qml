@@ -217,7 +217,7 @@ Fluent.MaskedDialog {
         // 「发现于：<标签串>」，title=path 悬停）
         Fluent.ScrollArea {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(listCol.contentHeight, 212)  // 上游 max-h-[212px]
+            Layout.preferredHeight: Math.min(listCol.implicitHeight, 212)  // 上游 max-h-[212px]
             clip: true
 
             ColumnLayout {

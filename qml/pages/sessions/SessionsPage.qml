@@ -821,7 +821,7 @@ Item {
         var deletable = targets.filter(function (s) { return page.canDelete(s); });
         if (deletable.length === 0) return;     // 上游 :593-594
         page.deleteTargets = deletable;
-        page._deleteDialog.open();
+        deleteConfirmDlg.open();
     }
 
     function closeDeleteConfirm() {

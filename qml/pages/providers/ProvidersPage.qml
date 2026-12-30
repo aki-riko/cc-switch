@@ -565,18 +565,10 @@ Item {
                                                     { model: dc.model })
                                    : "";
                         }
-                        setDefaultModels: {
-                            if (page.currentApp !== "opencode") return [];
-                            var pid = page.providers[index].id;
-                            // 已是默认的那家不再给设默认入口（上游 :1452-1471 else 分支）
-                            if (page.opencodeDefaultCard !== null
-                                && page.opencodeDefaultCard.providerId === pid) return [];
-                            var ids = page._opencodeModelIds(page.providers[index]);
-                            return ids.length > 0 ? ids : [];
-                        }
+                        setDefaultModels: page._defaultModelOptions(page.providers[index])
                         setDefaultLabels: {
                             var base = Theme.I18n.tr("providerCard.action.setDefault", "");
-                            var models = parent.setDefaultModels;
+                            var models = page._defaultModelOptions(page.providers[index]);
                             var out = [];
                             for (var mi = 0; mi < models.length; ++mi)
                                 out.push(models.length > 1
@@ -685,6 +677,15 @@ Item {
             ids.push(id);
         }
         return ids;
+    }
+
+    // 「设为默认」入口的可用模型列表（页面函数供 setDefaultModels/setDefaultLabels
+    // 两个绑定共用，避免绑定里误用 parent.setDefaultModels 取到空）。
+    function _defaultModelOptions(provider) {
+        if (page.currentApp !== "opencode") return [];
+        if (page.opencodeDefaultCard !== null
+            && page.opencodeDefaultCard.providerId === (provider && provider.id)) return [];
+        return page._opencodeModelIds(provider);
     }
 
     function setOpenCodeDefaultModel(provider, modelId) {
