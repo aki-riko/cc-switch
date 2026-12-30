@@ -85,6 +85,21 @@ Item {
     property int _connGeneration: 0
 
     readonly property var _appTabs: ["claude", "codex", "gemini"]
+    // 「启用到应用」矩阵列（对齐上游 APP_IDS_WITH.mcp：17 个支持 MCP 的应用；
+    // Claude Desktop/OpenClaw 不支持故无列）。列序与后端 McpApps::ORDER 一致。
+    readonly property var _matrixApps: ["claude", "codex", "gemini", "grokbuild",
+                                        "opencode", "agy", "copilot", "dsh", "kimi",
+                                        "workbuddy", "codebuddy", "mcode", "hermes",
+                                        "pi", "omp", "zcode", "qoder"]
+    readonly property int _matrixColOuter: 36
+    readonly property int _matrixCellSize: 28
+    readonly property int _rowTailW: 80
+    readonly property var _matrixColLabel: ({
+        claude: "CL", codex: "CX", gemini: "GE", grokbuild: "GB",
+        opencode: "OC", agy: "AG", copilot: "CP", dsh: "DS", kimi: "KM",
+        workbuddy: "WB", codebuddy: "CB", mcode: "MC", hermes: "HE",
+        pi: "PI", omp: "OM", zcode: "ZC", qoder: "QD"
+    })
     readonly property var _notify: Components.Toast {}
 
     // ==================== Functions ====================
@@ -274,6 +289,42 @@ Item {
             })
     }
 
+    // 矩阵单格（上游 MatrixCell onClick → handleCellClick）：按应用写开关，回包后刷新整表。
+    function toggleApp(serverId, app, enabled) {
+        Api.invoke("toggle_mcp_app", { serverId: serverId, app: app, enabled: enabled })
+            .then(function () { load() })
+            .catch(function (error) {
+                _notify.show("toggle_mcp_app", _errorText(error), "error")
+                load()
+            })
+    }
+
+    function _isEnabledForApp(serverId, app) {
+        var server = _serversMap ? _serversMap[serverId] : null
+        return !!(server && server.apps && server.apps[app])
+    }
+
+    // 列头计数：该应用已启用的服务器数（上游 UnifiedMcpPanel.tsx:938-941）。
+    function _enabledCount(app) {
+        var ids = _serverIds()
+        var n = 0
+        for (var i = 0; i < ids.length; ++i)
+            if (_isEnabledForApp(ids[i], app)) n += 1
+        return n
+    }
+
+    function _isEnabledAnywhere(serverId) {
+        for (var i = 0; i < control._matrixApps.length; ++i)
+            if (_isEnabledForApp(serverId, control._matrixApps[i])) return true
+        return false
+    }
+
+    // 行首连接状态点（上游 UnifiedMcpPanel.tsx:980-985：未在任一应用启用的行固定 disabled）。
+    function _connectionState(serverId) {
+        if (!_isEnabledAnywhere(serverId)) return "disabled"
+        return control._connectStates[serverId] || "unchecked"
+    }
+
     function deleteServer(serverId) {
         Api.invoke("delete_mcp_server", { id: serverId }).then(function () { load() })
             .catch(function (error) {
@@ -295,12 +346,19 @@ Item {
     // Option<Vec<String>>，缺省即全部）。返回 number=导入条数；随后刷新列表并
     // 按 mcp.unifiedPanel.importSuccess（{{count}} 插值）提示。后端 best-effort：
     // reject 时错误仍进 Toast，列表照常刷新（部分应用可能已入库）。
+    // 导入在途门闩：日志里出现同一入口连发两次 import_mcp_from_apps（r100/r104），
+    // 客户端双击即会重复提交；与 _resyncing 同款防重入，按钮在途禁点。
+    property bool _importing: false
     function importAll() {
+        if (_importing) return
+        _importing = true
         Api.invoke("import_mcp_from_apps", {}).then(function (count) {
+            _importing = false
             load()
             _notify.show(Theme.I18n.fmt("mcp.unifiedPanel.importSuccess", { count: Number(count) || 0 }),
                          "", "success")
         }).catch(function (error) {
+            _importing = false
             load()
             _notify.show("import_mcp_from_apps", _errorText(error), "error")
         })
@@ -459,12 +517,15 @@ Item {
     // 勾选导入：上游 McpDiscoveryImportDialog onImport(ids) → handleImport(ids)
     // → invoke("import_mcp_from_apps", { ids })（只导入勾选的名字，mcp.ts:86-89）。
     function importSelected(ids) {
+        if (_importing) return
+        _importing = true
         Api.invoke("import_mcp_from_apps", { ids: ids }).then(function (count) {
-            load()
-            scanUnmanaged()
+            _importing = false
+            load()   // load() 成功回包后自带一次 scanUnmanaged，不再重复发扫描
             _notify.show(Theme.I18n.fmt("mcp.unifiedPanel.importSuccess", { count: Number(count) || 0 }),
                          "", "success")
         }).catch(function (error) {
+            _importing = false
             _notify.show("import_mcp_from_apps", _errorText(error), "error")
         })
     }
@@ -523,106 +584,63 @@ Item {
         Layout.topMargin: Theme.Constants.contentPadding
         spacing: 0
 
-        // ---- 工具行：app tab + 全部启停 + 新增 ----
-        // ui-verify 实测：1200 宽窗口下行尾按钮（重同步）被右缘裁切。改为 Flow 换行
-        // （仓内先例 AppsPage.qml:260、SettingsPage.qml:1592）。选换行而不把按钮挪到
-        // 搜索行：挪动会改按钮的视觉位置与分组语义（它属工具动作、不属搜索），而 Flow
-        // 在宽度够时与单行完全一致，只在不够时折行——改动最小且宽窗口零视觉变化。
-        Flow {
+        // ---- 顶部动作行（对齐上游 AppPageHeader actions：检查连通性／从应用导入／
+        // 添加 MCP／更多菜单。本端页标题合并进窗口标题栏，动作行留在内容区首行右对齐）----
+        RowLayout {
             id: toolRow
-            // 🔴 D1 真缺陷修复（2026-12-26，rust-host --snap 读数证实）：原写
-            // `width: parent ? parent.width : 0`——但本项是 ColumnLayout 的直接
-            // 子项，布局分配时 width 绑定被覆盖，按 implicitWidth 分得 246px，
-            // 于是几乎每个按钮折成单独一行、整个工具行竖排（与 AppPageHeader
-            // height 被压 0 同型：Layout 子项应声明 Layout.* 而非裸 width）。
-            // 正确写法＝Layout.fillWidth（宿主读数判据：pw 随窗口变、over=0）。
             Layout.fillWidth: true
-            // Layout.margins 只对 Layout 子项生效（原先在 RowLayout 里用的是它）；
-            // Flow 不吃 Layout 附件属性，故改普通边距＋topPadding。
-            leftPadding: Theme.Constants.contentPadding
-            rightPadding: Theme.Constants.contentPadding
-            topPadding: Theme.Constants.contentPadding
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
+            Layout.topMargin: Theme.Constants.contentPadding
             spacing: Theme.Constants.spacing.m
-
-            Fluent.SegmentedControl {
-                items: [
-                    Theme.I18n.tr("mcp.unifiedPanel.apps.claude", "Claude"),
-                    Theme.I18n.tr("mcp.unifiedPanel.apps.codex", "Codex"),
-                    Theme.I18n.tr("mcp.unifiedPanel.apps.gemini", "Gemini")
-                ]
-                currentIndex: Math.max(0, control._appTabs.indexOf(control._appFilter))
-                onItemClicked: function (index) {
-                    control._appFilter = control._appTabs[index]
-                }
-            }
-
-            // 原 `Item { Layout.fillWidth: true }` 撑开器在 Flow 里无效（Flow 不做
-            // fillWidth 分配），删掉——按钮改为左起紧凑排列、放不下自然折行。
 
             Components.LoadingIndicator {
                 visible: control._loading
                 running: control._loading
             }
+            Item { Layout.fillWidth: true }
 
             Components.AppButton {
-                text: Theme.I18n.tr("common.enableAllForApp", "全部启用").replace("{{app}}", control._appFilter)
-                onClicked: control.setAllEnabled(true)
-            }
-            Components.AppButton {
-                text: Theme.I18n.tr("common.disableAllForApp", "全部停用").replace("{{app}}", control._appFilter)
-                onClicked: control.setAllEnabled(false)
-            }
-            Components.AppButton {
-                text: Theme.I18n.tr("mcp.import", "导入")
-                toolTipText: Theme.I18n.tr("mcp.unifiedPanel.importSuccess", "")
-                onClicked: control.importAll()
-            }
-            // 手动重扫未纳管（= 上游 discovery.retry「重新检查」）
-            Components.AppButton {
-                text: Theme.I18n.tr("mcpPage.discovery.retry", "重新检查")
-                enabled: !control._scanning
-                onClicked: control.scanUnmanaged()
-            }
-            // 「按这里的开关重写各应用配置」（上游 MoreHorizontal 菜单项，平铺为按钮；
-            // 上游 disabled={controlsDisabled}＝写入在途时禁点）
-            Components.AppButton {
-                text: Theme.I18n.tr("mcpPage.resync", "")
-                toolTipText: Theme.I18n.tr("mcpPage.resync", "")
-                enabled: !_resyncing && !!_serversMap
-                onClicked: control.resyncToApps()
-            }
-            // 连通性检查（上游 UnifiedMcpPanel.tsx:671-675 checkConnectivity 按钮）
-            Components.AppButton {
                 text: Theme.I18n.tr("mcpPage.checkConnectivity", "检查连通性")
+                icon: Fluent.Enums.iconPath + "Pulse.svg"
+                style: Fluent.Enums.button.style_transparent
                 enabled: !control._checking && !control._loading
                 onClicked: control.checkConnectivity()
             }
-        }
-
-        // 主操作独立右侧行（用户截图实证旧形态主按钮掉第二行最左无对齐感）
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.rightMargin: Theme.Constants.contentPadding
-            spacing: Theme.Constants.spacing.m
-            Item { Layout.fillWidth: true }
             Components.AppButton {
-                objectName: "btnMcpAdd"   // 取证定位用（v1212 问 1）；不改行为
+                text: Theme.I18n.tr("mcpPage.importFromApps", "从应用导入")
+                icon: Fluent.Enums.iconPath + "ArrowDownload.svg"
+                style: Fluent.Enums.button.style_transparent
+                enabled: !control._importing && !control._loading
+                onClicked: control.importAll()
+            }
+            Components.AppButton {
+                objectName: "btnMcpAdd"
                 primary: true
-                text: Theme.I18n.tr("mcp.addServer", "新增 MCP")
+                text: Theme.I18n.tr("mcpPage.add", "添加 MCP")
                 icon: Fluent.Enums.iconPath + "Add.svg"
+                enabled: !control._loading
                 onClicked: formDialog.openFor({})
+            }
+            // 「按这里的开关重写各应用配置」：上游收在「更多」菜单里；本端暂不引入
+            // 下拉菜单，保留一个瞬态样式文字钮（完整文案走 toolTipText，不再用会误导的
+            // 省略号图标直触发写操作）。
+            Components.AppButton {
+                text: Theme.I18n.tr("mcpPage.resync", "")
+                style: Fluent.Enums.button.style_transparent
+                enabled: !_resyncing && !!_serversMap
+                onClicked: control.resyncToApps()
             }
         }
 
-        // ---- V1.3 M 批 G2：搜索行（上游 MatrixSearch＋计数，UnifiedMcpPanel.tsx:739-760）----
-        // 有命中时显示「找到 N 个」（appMatrix.found）与「已显示 N／共 M」（countFiltered）；
-        // 无搜索词时只显示总数（mcpPage.count）。上游把搜索框放工具行；本端工具行已满，
-        // 单独一行放在其下——与上游同区（列表上方）不同行。
+        // ---- 搜索行（上游 MatrixSearch＋计数＋右侧覆盖说明，UnifiedMcpPanel.tsx:739-766）----
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.Constants.contentPadding
             Layout.rightMargin: Theme.Constants.contentPadding
+            Layout.topMargin: Theme.Constants.spacing.s
             spacing: Theme.Constants.spacing.m
+            visible: control._serversMap !== null && control._serverIds().length > 0
 
             Fluent.LineEdit {
                 id: searchField
@@ -631,24 +649,7 @@ Item {
                 placeholderText: Theme.I18n.tr("mcpPage.searchPlaceholder", "搜索名称、命令或地址")
                 onTextEdited: control._searchQuery = text
             }
-
-            Components.AppButton {
-                visible: control._searchNorm !== ""
-                text: Theme.I18n.tr("common.clear", "清除")
-                onClicked: {
-                    searchField.text = ""
-                    control._searchQuery = ""
-                }
-            }
-
             Fluent.Label {
-                visible: control._searchNorm !== "" && control._loading
-                type: Fluent.Enums.label.type_caption
-                color: Fluent.Enums.textColor.secondary
-                text: Theme.I18n.fmt("appMatrix.found", { count: control._visibleIds.length })
-            }
-            Fluent.Label {
-                visible: !control._loading
                 type: Fluent.Enums.label.type_caption
                 color: Fluent.Enums.textColor.secondary
                 // 上游计数逻辑（:753-760）：有搜索词→countFiltered{shown,count}；无→count。
@@ -657,6 +658,22 @@ Item {
                           { shown: control._visibleIds.length,
                             count: control._serverIds().length })
                       : Theme.I18n.fmt("mcpPage.count", { count: control._serverIds().length })
+            }
+            Components.AppButton {
+                visible: control._searchNorm !== ""
+                text: Theme.I18n.tr("appMatrix.clearSearch", "清空搜索")
+                style: Fluent.Enums.button.style_transparent
+                onClicked: {
+                    searchField.text = ""
+                    control._searchQuery = ""
+                }
+            }
+            Item { Layout.fillWidth: true }
+            Fluent.Label {
+                type: Fluent.Enums.label.type_caption
+                color: Fluent.Enums.textColor.secondary
+                elide: Text.ElideRight
+                text: Theme.I18n.tr("mcpPage.overwriteNote", "直接改应用配置里的同名项会被覆盖")
             }
         }
 
@@ -808,7 +825,8 @@ Item {
             }
         }
 
-        // ---- 列表 / 空态 ----
+        // ---- 列表 / 空态（对齐上游 UnifiedMcpPanel 矩阵表：表头列＝应用＋启用计数，
+        // 每行左侧名称/摘要、右侧每应用一列勾选框、行尾编辑/删除，整行点击进编辑）----
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -821,21 +839,98 @@ Item {
                 anchors.centerIn: parent
                 title: Theme.I18n.fmt("mcpPage.noMatch", { query: control._searchQuery })
                 icon: "Search"
+                Components.AppButton {
+                    text: Theme.I18n.tr("mcpPage.clearSearch", "清除搜索")
+                    onClicked: {
+                        searchField.text = ""
+                        control._searchQuery = ""
+                    }
+                }
             }
 
             Components.EmptyState {
                 visible: !control._loading && control._serverIds().length === 0
                 anchors.centerIn: parent
-                title: Theme.I18n.tr("mcp.emptyDescription", "点击右上方「新增 MCP」按钮添加第一个服务器")
+                title: Theme.I18n.tr("mcpPage.emptyTitle", "还没有 MCP 服务器")
+                subtitle: Theme.I18n.tr("mcpPage.emptyBody", "已经在应用里配过的 MCP，可以直接导入")
                 icon: "Server"
+                Components.AppButton {
+                    text: Theme.I18n.tr("mcpPage.importFromApps", "从应用导入")
+                    icon: Fluent.Enums.iconPath + "ArrowDownload.svg"
+                    enabled: !control._importing && !control._loading
+                    onClicked: control.importAll()
+                }
+                Components.AppButton {
+                    primary: true
+                    text: Theme.I18n.tr("mcpPage.add", "添加 MCP")
+                    icon: Fluent.Enums.iconPath + "Add.svg"
+                    enabled: !control._loading
+                    onClicked: formDialog.openFor({})
+                }
+            }
+
+            // 列头（上游 UnifiedMcpPanel.tsx:931-965：名称 flex + 各应用列 36px +
+            // 行尾 64px 留白）。左/右内缘与下方卡片行内容区对齐（列表 24 + 卡片内 16）。
+            RowLayout {
+                id: matrixHeader
+                visible: !control._loading && control._visibleIds.length > 0
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.topMargin: Theme.Constants.spacing.m
+                anchors.leftMargin: Theme.Constants.contentPadding + Theme.Constants.spacing.l
+                anchors.rightMargin: Theme.Constants.contentPadding + Theme.Constants.spacing.l
+                height: 36
+                spacing: 0
+
+                Fluent.Label {
+                    Layout.fillWidth: true
+                    type: Fluent.Enums.label.type_caption
+                    font.bold: true
+                    color: Fluent.Enums.textColor.secondary
+                    text: Theme.I18n.tr("mcpPage.columnName", "名称")
+                }
+                Repeater {
+                    // 无数据时模型给空数组：避免启动阶段（所有页 eager 预加载）
+                    // 白白实例化 17 位列头，拖慢首帧。
+                    model: control._visibleIds.length > 0 ? control._matrixApps : []
+                    delegate: Item {
+                        required property string modelData
+                        Layout.preferredWidth: control._matrixColOuter
+                        Layout.preferredHeight: 36
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 0
+                            Fluent.Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: control._matrixColLabel[modelData] || modelData
+                                font.pixelSize: Fluent.Enums.typography.captionCompact
+                                font.bold: true
+                                customTextColor: Fluent.Enums.secondaryForeground
+                            }
+                            Fluent.Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: String(control._enabledCount(modelData))
+                                font.pixelSize: Fluent.Enums.typography.captionCompact
+                                customTextColor: Fluent.Enums.secondaryForeground
+                            }
+                        }
+                    }
+                }
+                Item { Layout.preferredWidth: control._rowTailW }
             }
 
             ListView {
                 id: serverList
                 // G2：列表只展示搜索命中的行；计数已由上方「已显示 N／共 M」交代。
                 visible: control._visibleIds.length > 0
-                anchors.fill: parent
-                anchors.margins: Theme.Constants.contentPadding
+                anchors.top: matrixHeader.visible ? matrixHeader.bottom : parent.top
+                anchors.topMargin: Theme.Constants.spacing.s
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: Theme.Constants.contentPadding
+                anchors.rightMargin: Theme.Constants.contentPadding
                 spacing: Theme.Constants.spacing.s
                 clip: true
                 model: control._visibleIds
@@ -844,13 +939,18 @@ Item {
                 // → Components.AppCard。color/border 经 Card alias 直转 ⇒ 视觉不变；
                 // height 沿用原公式（rowColumn.implicitHeight＋spacing.l*2）。
                 delegate: Components.AppCard {
+                    id: mcpRow
                     required property var modelData
-                    readonly property var server: control._serversMap[modelData] || {}
+                    readonly property string serverId: String(modelData)
+                    readonly property var server: control._serversMap[serverId] || {}
+                    readonly property string connState: control._connectionState(serverId)
                     width: ListView.view.width
                     height: rowColumn.implicitHeight + Theme.Constants.spacing.l * 2
                     color: Fluent.Enums.cardColor
                     border.width: Fluent.Enums.border.thin
                     border.color: Fluent.Enums.borderColor
+                    clickEnabled: true
+                    onClicked: formDialog.openFor(server)
 
                     ColumnLayout {
                         id: rowColumn
@@ -863,91 +963,154 @@ Item {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: Theme.Constants.spacing.m
+                            spacing: 0
 
-                            // 启停开关：apps[当前 tab 应用]；文案对齐 mcp.msg.enabled/disabled。
-                            Fluent.Toggle {
-                                objectName: "mcpRowToggle"
-                                checked: control._enabledFor(modelData)
-                                onToggled: function (isChecked) {
-                                    control.toggleServer(modelData, isChecked)
-                                    control._notify.show(isChecked
-                                        ? Theme.I18n.tr("mcp.msg.enabled", "已启用")
-                                        : Theme.I18n.tr("mcp.msg.disabled", "已禁用"), "", "info")
+                            // 左区：状态点＋名称（自定义名时附 id）＋未启用徽标 / 摘要 / 连通性
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.rightMargin: Theme.Constants.spacing.m
+                                spacing: 2
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Theme.Constants.spacing.xs
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 8
+                                        Layout.preferredHeight: 8
+                                        Layout.alignment: Qt.AlignVCenter
+                                        radius: 4
+                                        color: {
+                                            var st = mcpRow.connState
+                                            if (st === "connected")
+                                                return Fluent.Enums.statusLevel.getColorByLevel(
+                                                    Fluent.Enums.statusLevel.success)
+                                            if (st === "authRequired")
+                                                return Fluent.Enums.statusLevel.getColorByLevel(
+                                                    Fluent.Enums.statusLevel.warning)
+                                            if (st === "disconnected")
+                                                return Fluent.Enums.statusLevel.getColorByLevel(
+                                                    Fluent.Enums.statusLevel.error)
+                                            return Fluent.Enums.textColor.secondary
+                                        }
+                                    }
+                                    Fluent.Label {
+                                        Layout.maximumWidth: 280
+                                        type: Fluent.Enums.label.type_body_strong
+                                        color: Fluent.Enums.textColor.primary
+                                        elide: Text.ElideRight
+                                        text: server.name || mcpRow.serverId
+                                    }
+                                    Fluent.Label {
+                                        visible: !!(server.name && server.name.trim() !== ""
+                                                    && server.name.trim() !== mcpRow.serverId)
+                                        type: Fluent.Enums.label.type_caption
+                                        color: Fluent.Enums.textColor.tertiary
+                                        elide: Text.ElideRight
+                                        text: mcpRow.serverId
+                                    }
+                                    // 「打开文档」（G6）：上游在同一条 MoreHorizontal 菜单里
+                                    // （hasDocs 门控的 DropdownMenuItem，UnifiedMcpPanel.tsx:1001-1005
+                                    // ＋:1185-1193）；本端无下拉组件→平铺为行内图标按钮（与本页
+                                    // 重同步按钮同一处理惯例）。Globe 图标照 SkillRepoDialog:367。
+                                    Components.AppButton {
+                                        visible: control.hasDocsFor(modelData)
+                                        style: Fluent.Enums.button.style_transparent
+                                        icon: Fluent.Enums.iconPath + "Globe.svg"
+                                        toolTipText: Theme.I18n.tr("mcpPage.openDocs", "打开文档")
+                                        onClicked: control.openDocs(modelData)
+                                    }
+                                    Fluent.Label {
+                                        visible: !control._isEnabledAnywhere(mcpRow.serverId)
+                                        type: Fluent.Enums.label.type_caption
+                                        color: Fluent.Enums.textColor.secondary
+                                        text: Theme.I18n.tr("mcpPage.notEnabled", "未启用")
+                                    }
+                                }
+                                Fluent.Label {
+                                    visible: control.serverSummary(server) !== ""
+                                    type: Fluent.Enums.label.type_caption
+                                    color: Fluent.Enums.textColor.secondary
+                                    font.family: Fluent.Enums.fontMonospace
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                    text: control.serverSummary(server)
+                                }
+                                Fluent.Label {
+                                    visible: mcpRow.connState === "checking"
+                                             || mcpRow.connState === "connected"
+                                             || mcpRow.connState === "authRequired"
+                                             || mcpRow.connState === "disconnected"
+                                    type: Fluent.Enums.label.type_caption
+                                    color: (mcpRow.connState === "connected")
+                                           ? Fluent.Enums.statusLevel.getColorByLevel(
+                                               Fluent.Enums.statusLevel.success)
+                                           : ((mcpRow.connState === "authRequired")
+                                              ? Fluent.Enums.statusLevel.getColorByLevel(
+                                                  Fluent.Enums.statusLevel.warning)
+                                              : Fluent.Enums.textColor.secondary)
+                                    Layout.fillWidth: true
+                                    text: ({
+                                        checking: Theme.I18n.tr("mcpPage.connection.checking", "正在检查连接"),
+                                        connected: Theme.I18n.tr("mcpPage.connection.connected", "连接成功"),
+                                        authRequired: Theme.I18n.tr("mcpPage.connection.authRequired", "需要授权"),
+                                        disconnected: Theme.I18n.tr("mcpPage.connection.disconnected", "连接失败")
+                                    })[mcpRow.connState] || ""
                                 }
                             }
 
-                            Fluent.Label {
-                                type: Fluent.Enums.label.type_body_strong
-                                color: Fluent.Enums.textColor.primary
-                                elide: Text.ElideRight
-                                Layout.maximumWidth: 480
-                                text: (server.name || modelData)
-                                      + (server.description ? " · " + server.description : "")
+                            // 中区：应用矩阵（每应用一格 CheckBox，立即 toggle_mcp_app）
+                            RowLayout {
+                                spacing: 0
+                                Repeater {
+                                    model: control._matrixApps
+                                    delegate: Item {
+                                        required property string modelData
+                                        Layout.preferredWidth: control._matrixColOuter
+                                        Layout.preferredHeight: control._matrixCellSize
+                                        Layout.alignment: Qt.AlignVCenter
+                                        Fluent.CheckBox {
+                                            anchors.centerIn: parent
+                                            width: control._matrixCellSize
+                                            height: control._matrixCellSize
+                                            checked: control._isEnabledForApp(mcpRow.serverId, modelData)
+                                            toolTipText: Theme.I18n.tr(
+                                                checked ? "appMatrix.cell.on" : "appMatrix.cell.off", "")
+                                                            .replace("{{name}}", mcpRow.serverId)
+                                                            .replace("{{app}}", control._appName(modelData))
+                                            onToggled: function (nowChecked) {
+                                                control.toggleApp(mcpRow.serverId, modelData, nowChecked)
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            Item { Layout.fillWidth: true }
 
-                            Components.AppButton {
-                                style: Fluent.Enums.button.style_transparent
-                                icon: Fluent.Enums.iconPath + "Edit.svg"
-                                toolTipText: Theme.I18n.tr("mcp.editServer", "编辑 MCP")
-                                onClicked: formDialog.openFor(server)
+                            // 行尾：编辑 / 删除（与表头右侧 80px 留白对位）
+                            RowLayout {
+                                Layout.preferredWidth: control._rowTailW
+                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                spacing: 0
+                                Components.AppButton {
+                                    style: Fluent.Enums.button.style_transparent
+                                    icon: Fluent.Enums.iconPath + "Edit.svg"
+                                    toolTipText: Theme.I18n.tr("mcp.editServer", "编辑 MCP")
+                                    onClicked: formDialog.openFor(server)
+                                }
+                                Components.ConfirmDialog {
+                                    id: deleteConfirm
+                                    message: Theme.I18n.fmt("mcp.confirm.deleteMessage", { id: mcpRow.serverId })
+                                    confirmText: Theme.I18n.common.delete
+                                    level: Fluent.Enums.statusLevel.error
+                                    onConfirmed: control.deleteServer(mcpRow.serverId)
+                                }
+                                Components.AppButton {
+                                    style: Fluent.Enums.button.style_transparent
+                                    icon: Fluent.Enums.iconPath + "Delete.svg"
+                                    toolTipText: Theme.I18n.tr("mcp.error.deleteFailed", "删除")
+                                    onClicked: deleteConfirm.open()
+                                }
                             }
-                            // 「打开文档」（G6）：上游在同一条 MoreHorizontal 菜单里
-                            // （hasDocs 门控的 DropdownMenuItem，UnifiedMcpPanel.tsx:1001-1005
-                            // ＋:1185-1193）；本端无下拉组件→平铺为行内图标按钮（与本页
-                            // 重同步按钮同一处理惯例）。Globe 图标照 SkillRepoDialog:367。
-                            Components.AppButton {
-                                visible: control.hasDocsFor(modelData)
-                                style: Fluent.Enums.button.style_transparent
-                                icon: Fluent.Enums.iconPath + "Globe.svg"
-                                toolTipText: Theme.I18n.tr("mcpPage.openDocs", "打开文档")
-                                onClicked: control.openDocs(modelData)
-                            }
-                            Components.ConfirmDialog {
-                                id: deleteConfirm
-                                message: Theme.I18n.fmt("mcp.confirm.deleteMessage", { id: modelData })
-                                confirmText: Theme.I18n.common.delete
-                                level: Fluent.Enums.statusLevel.error
-                                onConfirmed: control.deleteServer(modelData)
-                            }
-                            Components.AppButton {
-                                style: Fluent.Enums.button.style_transparent
-                                icon: Fluent.Enums.iconPath + "Delete.svg"
-                                toolTipText: Theme.I18n.tr("mcp.error.deleteFailed", "删除")
-                                onClicked: deleteConfirm.open()
-                            }
-                        }
-
-                        // 连通性结果行（useMcpConnectivity 的五态 → 中文文案）
-                        Fluent.Label {
-                            visible: (control._connectStates[modelData] || "") !== ""
-                                     && control._connectStates[modelData] !== "unchecked"
-                            type: Fluent.Enums.label.type_caption
-                            // StateColor 无 success/warning 成员（PrismEnums/StateColor.qml），
-                            // 语义色走 StatusLevel.getColorByLevel（ConfirmDialog 同款用法）
-                            color: (control._connectStates[modelData] === "connected")
-                                   ? Fluent.Enums.statusLevel.getColorByLevel(Fluent.Enums.statusLevel.success)
-                                   : ((control._connectStates[modelData] === "authRequired")
-                                      ? Fluent.Enums.statusLevel.getColorByLevel(Fluent.Enums.statusLevel.warning)
-                                      : Fluent.Enums.textColor.secondary)
-                            Layout.fillWidth: true
-                            text: ({
-                                checking: "检查中…",
-                                connected: "已连通",
-                                authRequired: "需要授权",
-                                disconnected: "连接失败",
-                                unchecked: ""
-                            })[control._connectStates[modelData]] || ""
-                        }
-
-                        Fluent.Label {
-                            visible: control.serverSummary(server) !== ""
-                            type: Fluent.Enums.label.type_caption
-                            color: Fluent.Enums.textColor.secondary
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                            text: control.serverSummary(server)
                         }
                     }
                 }

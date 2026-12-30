@@ -267,7 +267,9 @@ Item {
             }
             Components.EmptyState {
                 anchors.centerIn: parent
-                title: "还没有登录 " + emptyArea.svcName + " 账号。（登录流程本轮未实现。）"
+                // 登录流程已由 LoginDialog（顶部「添加账号」）提供；旧文案「本轮未实现」会误导用户。
+                title: "还没有登录 " + emptyArea.svcName + " 账号。"
+                subtitle: "点「添加账号」完成登录后，账号会自动收录到这里。"
                 icon: "Shield"
             }
         }

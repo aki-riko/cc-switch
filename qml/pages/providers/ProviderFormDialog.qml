@@ -49,7 +49,9 @@ Fluent.DialogBoxCore {
     readonly property string dialogTitle: editingProvider ? "编辑供应商" : "添加供应商"
     a11yName: dialogTitle
 
-    onClosed: closed()
+    // closed() 是基类 OverlayDialogCore 自带的信号；在 onClosed 处理器里再调
+    // closed() 会递归发同一信号直至 Maximum call stack size exceeded（用户日志
+    // 2026-12-30 实测），不需要也不该转发。
 
     function _seedFor(app) {
         // 按应用给不同的常用键占位（键名核对自上游各 *ProviderPresets.ts；

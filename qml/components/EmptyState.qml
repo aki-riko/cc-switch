@@ -28,7 +28,8 @@ Item {
     implicitWidth: 300
     implicitHeight: emptyState.height
                    + (control.subtitle !== "" ? control._subHeight : 0)
-                   + (actionRow.children.length > 0 ? actionRow.height : 0)
+                   + (actionRow.children.length > 0
+                      ? Fluent.Enums.spacing.l + actionRow.childrenRect.height : 0)
 
     readonly property int _subHeight: subLabel.implicitHeight + Theme.Constants.spacing.s
 
@@ -58,7 +59,9 @@ Item {
 
     Row {
         id: actionRow
-        anchors.top: emptyState.bottom
+        // 有副文案时排在副文案下方，不能仍锚在图标块底部——否则按钮盖住
+        // subtitle（MCP 空态实测重叠）；无副文案时保持原锚点。
+        anchors.top: control.subtitle !== "" ? subLabel.bottom : emptyState.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         topPadding: Fluent.Enums.spacing.l
         spacing: Fluent.Enums.spacing.s

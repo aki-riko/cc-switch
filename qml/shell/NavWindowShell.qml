@@ -473,6 +473,15 @@ QtObject {
                 _wiredIds.push(String(node))
                 wired += 1
             }
+            // AppsPage 卡片点击 appRequested → 切到对应供应商槽位（旧壳 AppShell.qml:854
+            // 的内联接线；切新壳后页面由 pageSources 创建，必须在此动态接回，否则点击无响应）。
+            if (node.appRequested !== undefined
+                    && shell._wiredAppReqIds.indexOf(String(node)) === -1) {
+                node.appRequested.connect(function (appId) {
+                    shell.navigatePage("app:" + String(appId))
+                })
+                shell._wiredAppReqIds.push(String(node))
+            }
             var kids = node.children || []
             for (var i = 0; i < kids.length; ++i) scan(kids[i], depth + 1)
         })(stackedWidget, 0)
@@ -481,6 +490,8 @@ QtObject {
 
     /// 已挂过 Connections 的对象标识（去重用；String(obj) 含地址，够用）。
     property var _wiredIds: []
+    /// 已接 appRequested 的页面对象标识（去重）。
+    property var _wiredAppReqIds: []
 
     /// 取证计数：接线被调用了几次、最后一次挂上几条。
 

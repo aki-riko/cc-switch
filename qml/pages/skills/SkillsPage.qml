@@ -705,60 +705,28 @@ Item {
         spacing: Theme.Constants.spacing.s
         Layout.topMargin: Theme.Constants.contentPadding
 
-        // ---- 顶部工具栏：整宽 Flow，放不下换行（按钮顺序/文案/功能不变）----
-        Flow {
+        // ---- 顶部动作行（对齐上游 AppPageHeader actions：刷新／添加 Skill；本端
+        // 页标题合并进窗口标题栏，动作行留在内容区首行右对齐）----
+        RowLayout {
             id: toolRow
             Layout.fillWidth: true
-            leftPadding: Theme.Constants.contentPadding
-            rightPadding: Theme.Constants.contentPadding
-            topPadding: Theme.Constants.contentPadding
-            bottomPadding: Theme.Constants.spacing.xs
+            Layout.leftMargin: Theme.Constants.contentPadding
+            Layout.rightMargin: Theme.Constants.contentPadding
+            Layout.topMargin: Theme.Constants.contentPadding
             spacing: Theme.Constants.spacing.m
-
-            Fluent.SegmentedControl {
-                items: [
-                    Theme.I18n.tr("mcp.unifiedPanel.apps.claude", "Claude"),
-                    Theme.I18n.tr("mcp.unifiedPanel.apps.codex", "Codex"),
-                    Theme.I18n.tr("mcp.unifiedPanel.apps.gemini", "Gemini")
-                ]
-                currentIndex: Math.max(0, control._appTabs.indexOf(control._appFilter))
-                onItemClicked: function (index) {
-                    control._appFilter = control._appTabs[index]
-                }
-            }
-
-            // 原 `Item { Layout.fillWidth: true }` 撑开器在 Flow 里无效（McpPage
-            // :542 同款先例已删）——B 案单列化后按钮左起紧凑排列、放不下自然折行。
 
             Components.LoadingIndicator {
                 visible: control._loading
                 running: control._loading
             }
+            Item { Layout.fillWidth: true }
 
-            Item { width: 24 }   // segmented 与搜索区间隔间距对齐规范 gap 口径
-
-            // skills.sh 搜索（上游 SkillsPage.tsx:255 useSearchSkillsSh 入口）
-            // v13 skills 双行整改：搜索框限宽 200 随右侧主按钮组对齐排列
-            Components.AppTextField {
-                id: sshQueryField
-                width: 200
-                placeholder: Theme.I18n.tr("skillsPage.searchSkillsSh", "搜索 skills.sh") || ""
-                onEditingFinished: control._sshQuery = text
-            }
-            Components.AppButton {
-                text: control._sshSearching ? "搜索中…" : "搜索"
-                enabled: !control._sshSearching
-                onClicked: {
-                    control._sshQuery = sshQueryField.text
-                    control.searchSkillsSh(true)
-                }
-            }
             Components.AppButton {
                 icon: Fluent.Enums.iconPath + "ArrowClockwise.svg"
+                style: Fluent.Enums.button.style_transparent
                 toolTipText: Theme.I18n.common.refresh || ""
                 onClicked: control.refresh()
             }
-            // 主操作按钮固定行尾最右（用户截图实证旧形态挤左侧致孤行观感）
             Components.AppButton {
                 text: Theme.I18n.tr("skillsPage.add", "添加 Skill") || ""
                 primary: true
@@ -767,18 +735,37 @@ Item {
             }
         }
 
-        // ---- 行2：次要动作组左起等 gap 成行（v13 孤行修复主战场）----
+        // ---- 工具行：skills.sh 搜索 + 次要动作（应用切换已由列表右侧的每应用
+        // 矩阵列承担，不再重复放 Claude/Codex/Gemini 三段 tab）----
         RowLayout {
             Layout.leftMargin: Theme.Constants.contentPadding
             Layout.rightMargin: Theme.Constants.contentPadding
             Layout.fillWidth: true
-            spacing: Theme.Constants.spacing.m
+            spacing: Theme.Constants.spacing.s
+
+            Components.AppTextField {
+                id: sshQueryField
+                Layout.preferredWidth: 200
+                placeholder: Theme.I18n.tr("skillsPage.searchSkillsSh", "搜索 skills.sh") || ""
+                onEditingFinished: control._sshQuery = text
+            }
+            Components.AppButton {
+                text: control._sshSearching ? "搜索中…" : "搜索"
+                style: Fluent.Enums.button.style_transparent
+                enabled: !control._sshSearching
+                onClicked: {
+                    control._sshQuery = sshQueryField.text
+                    control.searchSkillsSh(true)
+                }
+            }
+            Item { width: Theme.Constants.spacing.m }
 
             // 「从备份中恢复」（上游 UnifiedSkillsPanel.tsx:833-844
             // handleOpenRestoreFromBackup）：打开前拉取 get_skill_backups，
             // 失败 toast 且不打开对话框（上游同语义：refetch 抛错→setRestoreOpen(false)）。
             Components.AppButton {
                 text: Theme.I18n.tr("skills.restoreFromBackup.button", "从备份中恢复") || ""
+                style: Fluent.Enums.button.style_transparent
                 enabled: !control._backupsLoading
                 onClicked: control.requestRestore()
             }
@@ -788,6 +775,7 @@ Item {
                 visible: control._ccSwitchSkillsDir !== ""
                 text: "打开 Skills 目录"
                 toolTipText: control._ccSwitchSkillsDir
+                style: Fluent.Enums.button.style_transparent
                 onClicked: control.openCcSwitchSkillsDir()
             }
             // V1.3 A 批「从 ZIP 安装」（裁决：并列按钮，不改现有布局）。
@@ -795,17 +783,20 @@ Item {
                 text: control._zipInstalling
                       ? Theme.I18n.tr("skills.installFromZip.installing", "")
                       : Theme.I18n.tr("skills.installFromZip.button", "")
+                style: Fluent.Enums.button.style_transparent
                 enabled: !control._zipInstalling && !control._installing
                 onClicked: control.installFromZip()
             }
             // V1.3 F 批「仓库管理」
             Components.AppButton {
                 text: Theme.I18n.tr("skillsPage.moreMenu.repos", "")
+                style: Fluent.Enums.button.style_transparent
                 onClicked: control.openRepoManager()
             }
             // V1.3 F 批「扫描未纳管」
             Components.AppButton {
                 text: Theme.I18n.tr("skills.import", "")
+                style: Fluent.Enums.button.style_transparent
                 enabled: !control._scanningUnmanaged
                 onClicked: control.scanUnmanaged()
             }
