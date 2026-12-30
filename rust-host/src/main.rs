@@ -749,10 +749,29 @@ fn geo_field(payload: &str, name: &str) -> Option<String> {
 /// 经 _keyAt(:199-201) 接续编号）。壳内真实模型若变动，这里会先红——这是特性
 /// 不是缺陷：判据必须能抓到模型顺序漂移。
 fn expected_slot_index(key: &str) -> Option<i32> {
-    const TOP_ORDER: [&str; 10] = [
+    // 与 NavWindowShell._model 同序：19 个应用槽位（AppType::ALL 顺序，隐藏行
+    // 仍占页面槽位/索引）+ 7 个全局页。route-smoke 只遍历原 12 个键，但高亮槽位
+    // 索引按完整 26 项计算。
+    const TOP_ORDER: [&str; 26] = [
         "app:claude",
+        "app:claude-desktop",
         "app:codex",
         "app:gemini",
+        "app:grokbuild",
+        "app:opencode",
+        "app:openclaw",
+        "app:hermes",
+        "app:pi",
+        "app:mcode",
+        "app:kimi",
+        "app:dsh",
+        "app:agy",
+        "app:omp",
+        "app:copilot",
+        "app:workbuddy",
+        "app:codebuddy",
+        "app:zcode",
+        "app:qoder",
         "mcp",
         "skills",
         "plugins",
@@ -784,9 +803,9 @@ fn expected_slot_index(key: &str) -> Option<i32> {
 fn nav_label_candidates(key: &str) -> &'static [&'static str] {
     match key {
         // 语言无关：三应用行的 text 就是产品名。
-        "app:claude" => &["Claude"],
+        "app:claude" => &["Claude Code"],
         "app:codex" => &["Codex"],
-        "app:gemini" => &["Gemini"],
+        "app:gemini" => &["Gemini CLI"],
         // 全局页：zh_CN.json 的 nav.* 与 en.json 的同名条目。
         "mcp" => &["MCP", "MCP"],
         "skills" => &["Skills", "Skills"],

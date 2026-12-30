@@ -44,6 +44,7 @@ import "../pages/apps" as PagesApps
 import "../pages/auth" as PagesAuth
 import "../pages/settings" as PagesSettings
 import "../theme" as Theme
+import "../lib/api.js" as Api
 
 QtObject {
     id: shell
@@ -59,11 +60,49 @@ QtObject {
     signal appSlotChanged(string key)
 
     // ==================== 内部状态 ====================
+    // 全部 19 个应用槽位（顺序同上游 AppType::ALL / AppsPage 目录）。每行带
+    // visible 字段（受 settings.visibleApps 控制，见 _buildModel），页面槽位数与
+    // pageSources 恒定对应，不因隐藏而重排索引。
     readonly property var apps: [
-        { appId: "claude", name: "Claude" },
+        { appId: "claude", name: "Claude Code" },
+        { appId: "claude-desktop", name: "Claude Desktop" },
         { appId: "codex", name: "Codex" },
-        { appId: "gemini", name: "Gemini" }
+        { appId: "gemini", name: "Gemini CLI" },
+        { appId: "grokbuild", name: "Grok Build" },
+        { appId: "opencode", name: "OpenCode" },
+        { appId: "openclaw", name: "OpenClaw" },
+        { appId: "hermes", name: "Hermes" },
+        { appId: "pi", name: "Pi" },
+        { appId: "mcode", name: "MiniMax Code" },
+        { appId: "kimi", name: "Kimi Code" },
+        { appId: "dsh", name: "DeepSeek Harness" },
+        { appId: "agy", name: "Antigravity" },
+        { appId: "omp", name: "Oh My Pi" },
+        { appId: "copilot", name: "Copilot CLI" },
+        { appId: "workbuddy", name: "WorkBuddy" },
+        { appId: "codebuddy", name: "CodeBuddy CLI" },
+        { appId: "zcode", name: "ZCode" },
+        { appId: "qoder", name: "Qoder CLI" }
     ]
+    // settings.visibleApps 的镜像（appId -> bool；缺省 true）。AppsPage 切换时经
+    // AppEvents "visible-apps-changed" 推送新 map，本壳重算 _model 的 visible 位。
+    property var _visibleApps: ({})
+    property var _offVisibleApps: null
+
+    function _applyVisibleApps(map) {
+        var next = {}
+        for (var i = 0; i < shell.apps.length; ++i) {
+            var id = shell.apps[i].appId
+            next[id] = !(map && map[id] === false)
+        }
+        shell._visibleApps = next
+    }
+
+    function _loadVisibleApps() {
+        Api.invoke("get_settings").then(function (settings) {
+            shell._applyVisibleApps(settings && settings.visibleApps ? settings.visibleApps : null)
+        }).catch(function () { /* 读不到设置按全部可见兜底，不影响页面 */ })
+    }
 
     // 合并导航模型（AppShell._buildModel 原样搬来）：apps 行（parent=「应用」分组）
     // ＋全局页。key 字段保留——底部项选中判定读 item.key
@@ -165,6 +204,7 @@ QtObject {
                 key: "app:" + apps[i].appId,
                 text: apps[i].name,
                 icon: iconPath("AppGeneric"),
+                visible: shell._visibleApps[apps[i].appId] !== false,
                 parent: Theme.I18n.nav.appsGroup
             })
         }
@@ -174,20 +214,24 @@ QtObject {
     // pageSources 与 navigationItems/bottomNavigationItems 顺序一一对应
     // （底部项经 resolveBottomPageIndex 按 key 子串匹配 pageSources，
     //  NavigationWindowRouting.js:64-79；key 含 "." 而 URL 文件名同含 ⇒ 命中）。
-    readonly property var _pageSources: [
-        Qt.resolvedUrl("../pages/providers/ProvidersPage.qml"), // app:claude
-        Qt.resolvedUrl("../pages/providers/ProvidersPage.qml"), // app:codex
-        Qt.resolvedUrl("../pages/providers/ProvidersPage.qml"), // app:gemini
-        Qt.resolvedUrl("../pages/mcp/McpPage.qml"),             // mcp
-        Qt.resolvedUrl("../pages/skills/SkillsPage.qml"),       // skills
-        Qt.resolvedUrl("../pages/plugins/PluginsPage.qml"),     // plugins
-        Qt.resolvedUrl("../pages/prompts/PromptsPage.qml"),     // prompts
-        Qt.resolvedUrl("../pages/sessions/SessionsPage.qml"),   // sessions
-        Qt.resolvedUrl("../pages/auth/AuthPage.qml"),           // auth
-        Qt.resolvedUrl("../pages/usage/UsagePage.qml"),         // usage
-        Qt.resolvedUrl("../pages/apps/AppsPage.qml"),           // apps（底部）
-        Qt.resolvedUrl("../pages/settings/SettingsPage.qml")    // settings（底部）
-    ]
+    // 每个应用槽先实例化轻量包装页，真正 ProvidersPage 首次显示时才创建。
+    readonly property url _providerPageUrl: Qt.resolvedUrl("../pages/providers/ProvidersPageSlot.qml")
+    // 与 navigationItems(19 apps + 7 globals) / bottomNavigationItems(2) 顺序一一对应。
+    // 底部项经 resolveBottomPageIndex 按 key 子串匹配 pageSources（NavigationWindowRouting.js:64-79）。
+    readonly property var _pageSources: {
+        var out = []
+        for (var i = 0; i < apps.length; ++i) out.push(_providerPageUrl)
+        out.push(Qt.resolvedUrl("../pages/mcp/McpPage.qml"))         // mcp
+        out.push(Qt.resolvedUrl("../pages/skills/SkillsPage.qml"))   // skills
+        out.push(Qt.resolvedUrl("../pages/plugins/PluginsPage.qml")) // plugins
+        out.push(Qt.resolvedUrl("../pages/prompts/PromptsPage.qml")) // prompts
+        out.push(Qt.resolvedUrl("../pages/sessions/SessionsPage.qml")) // sessions
+        out.push(Qt.resolvedUrl("../pages/auth/AuthPage.qml"))       // auth
+        out.push(Qt.resolvedUrl("../pages/usage/UsagePage.qml"))     // usage
+        out.push(Qt.resolvedUrl("../pages/apps/AppsPage.qml"))       // apps（底部）
+        out.push(Qt.resolvedUrl("../pages/settings/SettingsPage.qml")) // settings（底部）
+        return out
+    }
 
     property var _winRef: null
     property var _stackRef: null
@@ -429,7 +473,9 @@ QtObject {
         parts.push("ck=" + (nav._currentKey === undefined ? "?" : String(nav._currentKey)))
         var found = []
         ;(function walk(node, depth) {
-            if (!node || depth > 6 || found.length > 24) return
+            // `apps` 现在有 19+7=26 个顶部行，底部 apps/settings 也是行委托；原 24 上限
+            // 会把底部两项截掉。放宽到 64。
+            if (!node || depth > 6 || found.length > 64) return
             var kids = node.children || []
             for (var i = 0; i < kids.length; ++i) {
                 var k = kids[i]
@@ -675,5 +721,9 @@ QtObject {
         if (w && w.stackedWidget) shell._stackRef = w.stackedWidget
         shell.currentKey = "app:claude"
         geometryProbe.value = "created stack=" + (shell._stackRef ? "OK" : "NULL")
+        _offVisibleApps = Theme.AppEvents.on("visible-apps-changed", function (map) {
+            shell._applyVisibleApps(map)
+        })
+        shell._loadVisibleApps()
     }
 }

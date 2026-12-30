@@ -33,25 +33,25 @@ Item {
     // 内嵌静态目录：AppId 值 + zh.json apps.* 显示名 + appSpecs 能力位摘要
     // （prompts/mcp/skills/desktopApp 四个代表性能力位，其余见 appSpecs.json）。
     readonly property var appCatalog: [
-        { id: "claude",         name: "Claude",          prompts: true,  mcp: true,  skills: true,  desktopApp: false },
+        { id: "claude",         name: "Claude Code",          prompts: true,  mcp: true,  skills: true,  desktopApp: false },
         { id: "claude-desktop", name: "Claude Desktop",  prompts: false, mcp: false, skills: false, desktopApp: true },
         { id: "codex",          name: "Codex",           prompts: true,  mcp: true,  skills: true,  desktopApp: true },
-        { id: "gemini",         name: "Gemini",          prompts: true,  mcp: true,  skills: true,  desktopApp: false },
+        { id: "gemini",         name: "Gemini CLI",          prompts: true,  mcp: true,  skills: true,  desktopApp: false },
         { id: "grokbuild",      name: "Grok Build",      prompts: false, mcp: true,  skills: false, desktopApp: false },
         { id: "opencode",       name: "OpenCode",        prompts: true,  mcp: true,  skills: true,  desktopApp: false },
         { id: "openclaw",       name: "OpenClaw",        prompts: false, mcp: false, skills: false, desktopApp: false },
         { id: "hermes",         name: "Hermes",          prompts: true,  mcp: true,  skills: true,  desktopApp: false },
         { id: "pi",             name: "Pi",              prompts: false, mcp: true,  skills: false, desktopApp: false },
         { id: "mcode",          name: "MiniMax Code",    prompts: true,  mcp: true,  skills: true,  desktopApp: false },
-        { id: "kimi",           name: "Kimi",            prompts: true,  mcp: true,  skills: true,  desktopApp: false },
-        { id: "dsh",            name: "DSH",             prompts: true,  mcp: true,  skills: true,  desktopApp: false },
+        { id: "kimi",           name: "Kimi Code",            prompts: true,  mcp: true,  skills: true,  desktopApp: false },
+        { id: "dsh",            name: "DeepSeek Harness",             prompts: true,  mcp: true,  skills: true,  desktopApp: false },
         { id: "agy",            name: "Antigravity",     prompts: false, mcp: true,  skills: false, desktopApp: true },
         { id: "omp",            name: "Oh My Pi",        prompts: false, mcp: true,  skills: false, desktopApp: false },
         { id: "copilot",        name: "Copilot CLI",     prompts: false, mcp: false, skills: false, desktopApp: false },
         { id: "workbuddy",      name: "WorkBuddy",       prompts: false, mcp: true,  skills: false, desktopApp: false },
-        { id: "codebuddy",      name: "CodeBuddy",       prompts: false, mcp: false, skills: false, desktopApp: false },
+        { id: "codebuddy",      name: "CodeBuddy CLI",       prompts: false, mcp: false, skills: false, desktopApp: false },
         { id: "zcode",          name: "ZCode",           prompts: false, mcp: true,  skills: false, desktopApp: false },
-        { id: "qoder",          name: "Qoder",           prompts: false, mcp: true,  skills: false, desktopApp: false }
+        { id: "qoder",          name: "Qoder CLI",           prompts: false, mcp: true,  skills: false, desktopApp: false }
     ]
 
     function load() {
@@ -99,6 +99,7 @@ Item {
         var next = JSON.parse(JSON.stringify(page.visibleApps));
         next[appId] = visible;
         page.visibleApps = next;
+        Theme.AppEvents.emit("visible-apps-changed", next);
         // 整对象回传（settings 原样保留策略同 settings 页）：
         // save_settings { settings }，settings 里只带本页受管字段会抹掉其他键——
         // 因此保留 load 时拿到的完整对象不可行（load 未存底），这里显式合并可见性。

@@ -347,16 +347,8 @@ Item {
             Layout.rightMargin: Theme.Constants.contentPadding
             spacing: Fluent.Enums.spacing.xl
 
-            AppTabBar {
-                appItems: page.appItems
-                currentIndex: {
-                    for (var i = 0; i < page.appItems.length; ++i)
-                        if (page.appItems[i].key === page.currentApp) return i;
-                    return 0;
-                }
-                onAppChanged: function (key) { page.currentApp = key; }
-            }
-
+            // 侧栏已列出全部 19 个应用并决定当前应用（上游 App.tsx 同构：选哪个应用
+            // 与看哪个应用页是同一动作）；页内不再放重复的 AppTabBar。
             Item { Layout.fillWidth: true }
 
             Fluent.Button {
