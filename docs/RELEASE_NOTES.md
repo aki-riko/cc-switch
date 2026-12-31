@@ -56,7 +56,8 @@ QML 根需 run.cmd 显式给（三级回退逻辑见 rust-host/src/main.rs）。
 ## 4. 系统要求
 
 - **Windows x64**（构建目标 msvc2022_64；VC++ 运行库已随包，无需另装 redist）。
-- 无安装器、无签名；解压即用（便携目录形态）。
+- 便携目录解压即用；另有 Inno Setup 安装包（`rust-host/installer/`，2027-01-01 新增，
+  按当前用户装、不弹 UAC）；无签名。
 - 语言：界面默认简体中文；词典含 8 语言但当前 UI 无切换入口。
 
 ## 5. 已知限制（V1 不含 / 未验证）
@@ -74,10 +75,19 @@ QML 根需 run.cmd 显式给（三级回退逻辑见 rust-host/src/main.rs）。
    与长尾 CLI（WorkBuddy/agy 等）登录未在真实环境验证（PACKAGE.md §6）。
 5. **点击级 UI 交互无自动化覆盖**：四件套只验证加载、路由切换与命令往返；表单提交/
    开关/对话框确认路径靠人工清单（`docs/RELEASE_CHECKLIST.md`，130 条）。
-6. **`pick_directory` 恒返回 None**（PrismQML 0.11.1 无零依赖目录选择 API）；
-   `open_external` 走 ShellExecuteW FFI，未在真实桌面实弹验证。
-7. **无 installer/签名/自动更新**；无增量更新通道（`get_auto_update_status` 等兄弟
-   命令多数未接 UI）。
+6. **`pick_directory` 已实现、待真实点击确认**：宿主自 2026-12-25 起用 Win32
+   `IFileOpenDialog`+`FOS_PICKFOLDERS` 实现模态目录选择（非恒 None，见下文 A 批
+   「文件对话框（Windows 原生）」能力行），仅剩人工点击验收；`open_external` 走
+   ShellExecuteW FFI，同样未在真实桌面实弹验证。
+7. **自动更新已接 PrismQML AutoUpdater 框架**（2027-01-01）：更新源为 fork
+   `aki-riko/cc-switch` 的 GitHub Release（资产名含 `prismqml-setup`，须带
+   SHA-256 digest；两键可用 `CC_SWITCH_UPDATE_REPO`/`CC_SWITCH_UPDATE_ASSET`
+   覆盖）。启动静默检查＋设置页「检查更新」→ UpdateDialog 确认 → 下载 →
+   Inno 静默装并退出（in_place）。**真实「发现新版→下载→装完重启」全链未
+   端到端演练**（fork 尚未发布过 Release，`releases/latest` 现返回 404 ⇒
+   启动检查按 checkFailed 静默）；便携版（exe 旁有 portable.ini）上游语义
+   不支持自装。installer 有、签名无；`download_app_update` 等兄弟命令
+   （Tauri 时代通道）不在本框架链路上，维持未接。
 8. **111 条已注册命令无 UI**（§1 所列七类边界）——功能不在本版界面，不是缺陷登记遗漏。
 9. **上游 PrismQML 库层告警残留**：`ComboBoxCore.qml:145/:177` TypeError 告警（已知，
    不越界改库；验收脚本按行豁免）。
@@ -180,7 +190,8 @@ PRMPT 8、PLUG 8、USAG 17、SET 39、TRAY 5、SHELL 8；逐前缀 grep 核对�
 - tray-smoke 本轮「全程未采到模块」warn：该套件生命周期短、采样窗口未命中，判定仍 Pass；
   若下轮仍为 0 需查采样时机。
 - 真实鼠标点击级 UI 交互仍未自动化覆盖（PACKAGE §6 已知限制），交互类条目靠人工。
-- OAuth 完整链路、Channel/字节流类命令、installer/签名/自动更新 —— 均维持 V1 不含。
+- OAuth 完整链路、Channel/字节流类命令、签名 —— 均维持 V1 不含（installer 与
+  自动更新已于 2027-01-01 交付，见 §5-7）。
 
 ### 8.4 包指纹与验收结果（2026-12-25）
 

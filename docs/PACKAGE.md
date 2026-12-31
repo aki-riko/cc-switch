@@ -194,8 +194,8 @@ launcher 需要做的事（等 rust-host 定稿后写实）：把包内 Qt `bin`
 - **真实鼠标点击级 UI 交互未人工验证**：四件套只验证加载、切换与命令往返，不模拟点击；表单提交/开关/对话框确认路径无自动化覆盖。
 - **OAuth 交互登录未做完整链路**：设备码三段命令（`auth_start_login`/`auth_poll_for_account`/`auth_cancel_login`）已接，但浏览器端授权回调与 WorkBuddy/agy 等长尾 CLI 登录未验证（AuthPage.qml 头注释列明的「未做」范围）。
 - **Channel / 字节流类命令未支持**：CONTRACT §2 规定 Phase 1 仅请求/响应与事件；Tauri Channel 回调类留后续。事件通道（`HostOps.emit_event` → `BridgeBackend.event`）已通，但 QML 侧 `Api.onEvent` 消费未在真实窗口人工验证。
-- **打包安装器未做**：V1 是便携目录形态，无 installer/签名/自动更新。
-- **`pick_directory` 恒返回 None**（PrismQML prism-host 0.11.1 无零依赖目录选择 API）；`open_external` 走 ShellExecuteW FFI，未在真实桌面实弹验证。
+- **安装器为独立产物**（2027-01-01）：`rust-host/installer/*.iss` 把 dist 便携目录打成 setup exe（手动 ISCC 编译，未接入 package.ps1 流水线）；发布目录本体仍是便携形态，自动更新已接 PrismQML AutoUpdater（RELEASE_NOTES §5-7）。
+- **`pick_directory` 已实现、待真实点击确认**：宿主自 2026-12-25 起用 Win32 `IFileOpenDialog`+`FOS_PICKFOLDERS` 实现模态目录选择（非恒 None），人工点击验收未做；`open_external` 走 ShellExecuteW FFI，未在真实桌面实弹验证。
 - **控制台窗口**：exe 为 console 子系统，双击带黑框（换取日志可见）——**V1 保持现状，已列入已知限制**（指挥官 2026-12-24 裁决；改 GUI 子系统会失去 stdout/stderr 可见性）。
 - 上游 PrismQML `ComboBoxCore.qml:145/:177` 库层告警未修（不越界改库）。
 - 后端命令面：**192 版包**为注册 192 条中 111 条尚无页面消费（首版 181 条时同为 111 条未使用，分类见 `docs/UI_COVERAGE.md` 的「七类边界」），发布包不因此功能缺失，但相应设置/管理界面不在 V1。

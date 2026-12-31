@@ -67,6 +67,80 @@ Fluent.DialogBoxCore {
         return "{}";
     }
 
+    // ==================== 关键字段面板（2027-01-01） ====================
+    // 上游为 claude/codex/gemini 提供专属表单（ProviderForm.tsx 组件分发 +
+    // *FormFields.tsx），本端此前只有一块通用 JSON 框。本节给 env 扁平键的
+    // claude/gemini 补结构化入口：面板是 **configDraft（JSON）的视图**，
+    // JSON 仍是唯一事实源——字段失焦才写回（onEditingFinished），写回＝
+    // parse→setPath→重序列化→双写 configDraft+编辑器（拆环纪律第七注释块，
+    // 见 settingsTextEdit 块注释）。codex 的 config 是 TOML 原文、无扁平键
+    // 可暴露，grokbuild/agy 等上游形态各异（AgyConfigEditor 等），本批不做，
+    // 保持 JSON 框即最诚实的编辑面。键名与本文件 _seedFor/_baseUrlFromDraft
+    // 一致（gemini 第三键 GEMINI_MODEL 出处见下方提示文案 :526-528 同段）。
+    readonly property var _specTable: ({
+        "claude": [
+            { key: "env.ANTHROPIC_BASE_URL", label: "ANTHROPIC_BASE_URL（接口地址）" },
+            { key: "env.ANTHROPIC_API_KEY", label: "ANTHROPIC_API_KEY（密钥）" }
+        ],
+        "gemini": [
+            { key: "env.GOOGLE_GEMINI_BASE_URL", label: "GOOGLE_GEMINI_BASE_URL（接口地址）" },
+            { key: "env.GEMINI_API_KEY", label: "GEMINI_API_KEY（密钥）" },
+            { key: "env.GEMINI_MODEL", label: "GEMINI_MODEL（模型，可选）" }
+        ]
+    })
+    // 当前应用的面板字段（openFor 按 tab 赋值；空数组＝不显示面板）
+    property var _specFields: []
+
+    function _draftValue(key) {
+        var parts = key.split(".");
+        var cfg;
+        try { cfg = JSON.parse(root.configDraft); } catch (e) { return ""; }
+        var node = cfg;
+        for (var i = 0; i < parts.length; ++i) {
+            if (!node || typeof node !== "object") return "";
+            node = node[parts[i]];
+        }
+        return typeof node === "string" ? node : "";
+    }
+
+    function _setDraftValue(key, value) {
+        var parts = key.split(".");
+        var cfg;
+        // JSON 正被手改且暂不合法（中间态 "{\"a\"" ）⇒ 不覆盖用户原文，
+        // 本次失焦编辑丢弃；字段值在下次合法化或重开对话框时与 JSON 对齐。
+        try { cfg = JSON.parse(root.configDraft); } catch (e) { return; }
+        if (cfg === null || typeof cfg !== "object") return;
+        var node = cfg;
+        for (var i = 0; i < parts.length - 1; ++i) {
+            if (!node[parts[i]] || typeof node[parts[i]] !== "object") node[parts[i]] = {};
+            node = node[parts[i]];
+        }
+        var leaf = parts[parts.length - 1];
+        if (node[leaf] === value) return;      // 未变不写，不重排 JSON
+        node[leaf] = value;
+        var newText = JSON.stringify(cfg, null, 2);
+        configDraft = newText;
+        settingsTextEdit.text = newText;       // 程序性直写（与 openFor/applyPreset 同通道）
+    }
+
+    // configDraft → 字段单向刷新。只在 JSON/程序性写入后触发（用户打字在
+    // 字段侧到 onEditingFinished 才回流，不会自我回环）；委托不存在（首次
+    // open 前）或 JSON 中间态不合法时静默跳过。
+    function _syncKeyFields() {
+        if (root._specFields.length === 0 || !fieldsRepeater) return;
+        for (var i = 0; i < root._specFields.length; ++i) {
+            var item = fieldsRepeater.itemAt(i);
+            if (!item) continue;
+            var v = root._draftValue(root._specFields[i].key);
+            if (item.text !== v) item.text = v;
+        }
+    }
+
+    // 编辑路径上的字段值回写点之一：JSON 变化即刷新面板（每键一次小对象
+    // parse，µs 级；与 2026-12-29 拆掉的**绑定环**不同，这里是显式单向流）。
+    // 用信号处理器而不是在 7 处直写点逐个补调用，新写入点自动被覆盖。
+    onConfigDraftChanged: root._syncKeyFields()
+
     // ==================== 预设填充 ====================
     // 静态子集 presets.js 的来源与生成方式见该文件头注释。只对已收录预设的
     // claude/codex/gemini 提供；其他应用返回空列表，避免把 Claude 预设填充到别家。
@@ -136,6 +210,9 @@ Fluent.DialogBoxCore {
             _seedClaudeDesktopDefaults(app);
         }
         presetCombo.presetNames = root._presetNames(app);
+        // 关键字段面板随 tab 切换（配置在 configDraft 之后重刷，见 _specTable 注释）。
+        root._specFields = root._specTable[app] || [];
+        root._syncKeyFields();
         errorMessage = "";
         previewExpanded = false;
         previewBusy = false;
@@ -513,6 +590,32 @@ Fluent.DialogBoxCore {
             id: websiteField
             Layout.fillWidth: true
             label: "网站链接（可选）"
+        }
+
+        // ---- 关键字段面板（仅 claude/gemini；数据层见 _specTable 注释块）。
+        // 与下方 JSON 框同源共编辑：失焦写回、JSON 变化回刷，无双绑环。
+        Repeater {
+            id: fieldsRepeater
+            model: root._specFields
+            delegate: Fluent.LineEdit {
+                required property var modelData
+                Layout.fillWidth: true
+                label: modelData.label
+                // 初值只在创建时取一次，不留对 configDraft 的声明式绑定——
+                // 之后由 _syncKeyFields 命令式改写，避免用户正在编辑时被
+                // JSON 侧回刷打断（2026-12-29 拆环纪律的字段侧等价物）。
+                Component.onCompleted: text = root._draftValue(modelData.key)
+                onEditingFinished: root._setDraftValue(modelData.key, text)
+            }
+        }
+
+        Fluent.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            font.pixelSize: Fluent.Enums.typography.captionCompact
+            customTextColor: Fluent.Enums.secondaryForeground
+            visible: root._specFields.length > 0
+            text: "上方字段与下方 JSON 是同一份配置的两个入口：字段失焦即写入 JSON，JSON 改完看字段回显。"
         }
 
         Fluent.Label {

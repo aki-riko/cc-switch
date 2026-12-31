@@ -129,7 +129,8 @@ if (-not (Test-Path -LiteralPath $stageQmlRoot)) { throw "包内缺 qml\ 目录:
 #     找不到即抛错，不回退桌面模式（静默降级会把"无干扰验收"变成"抢用户焦点"，v1211 轮教训）。
 # ---------------------------------------------------------------------------
 if (-not $qtRootForOffscreen) {
-    $qtRootForOffscreen = "$env:QT_HOST_PATH"
+    # param 缺省已取 $env:QT_HOST_PATH，这里只需采 $QtDir（-QtDir 优先，其次环境变量）
+    $qtRootForOffscreen = "$QtDir"
     if (-not $qtRootForOffscreen) { throw 'QtDir 未提供：请传 -QtDir 或设环境变量 QT_HOST_PATH（同 build.ps1 约定）' }
 }
 $offSrc = Join-Path $qtRootForOffscreen 'plugins\platforms\qoffscreen.dll'

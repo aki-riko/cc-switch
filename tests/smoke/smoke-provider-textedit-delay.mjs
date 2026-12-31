@@ -47,8 +47,9 @@ for (const [fn, seg] of [["_loadEditorView", src.slice(src.indexOf("function _lo
                           ["_seedClaudeDesktopDefaults", src.slice(src.indexOf("function _seedClaudeDesktopDefaults"), src.indexOf("function _seedClaudeDesktopDefaults") + 1800)]]) {
     check(/settingsTextEdit\.text\s*=/.test(seg), fn + "-direct-write: " + fn + " 没走直写");
 }
-// 4. 全部程序性写入点直写编辑器本体（openFor/applyPreset/editorView/live/openclaw/seed 等 7 处）
-check((src.match(/settingsTextEdit\.text\s*=/g)||[]).length===7, "seven-direct-write-sites: 七个程序性写入点应全部直写编辑器（现缺）");
+// 4. 全部程序性写入点直写编辑器本体（openFor/applyPreset/editorView/live/openclaw/seed
+//    七处 + 关键字段面板 _setDraftValue 第八处，2027-01-01）
+check((src.match(/settingsTextEdit\.text\s*=/g)||[]).length===8, "eight-direct-write-sites: 八个程序性写入点应全部直写编辑器（现缺）");
 // 5. 预览区只读 TextEdit 的单向绑定保留（展示态无输入回环问题）
 check(!/text:\s*root\.configDraft/.test(codeOnly), "editor-no-remaining-bind-loop: 残留 text: root.configDraft 绑定环（代码行）");
 // 6. 动态取证：以真实信号语义驱动 handler，验证按键→configDraft 同步链无断链。

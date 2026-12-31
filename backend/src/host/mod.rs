@@ -556,6 +556,19 @@ fn registry() -> &'static HashMap<&'static str, Handler> {
         reg!("get_settings", |_ctx, _args| async move {
             json_result(crate::settings::get_settings_for_frontend())
         });
+        // ---- 主窗口几何持久化（本项目自有命令，非上游；宿主恢复/落盘用）----
+        // 与 save_settings 隔离：设置页全量保存会把前端旧缓存里的 windowGeometry
+        // 回写清零，故 merge_settings_for_save 对它无条件保留现值，只有这两条
+        // 命令能改（宿主启动读 / Qt 事件循环退出后写）。
+        reg!("get_window_geometry", |_ctx, _args| async move {
+            json_result(crate::settings::get_settings().window_geometry)
+        });
+        reg_sync!("save_window_geometry", |args| {
+            let a = parse::<args::SaveWindowGeometryArgs>(args)?;
+            crate::settings::save_window_geometry(a.x, a.y, a.width, a.height)
+                .map_err(|e| format!("保存窗口几何失败: {e}"))?;
+            json_result(true)
+        });
         reg!("get_config_status", |ctx, args| async move {
             let a = parse::<args::GetConfigStatusArgs>(args)?;
             json_result(commands::config_status(ctx, &a).await?)

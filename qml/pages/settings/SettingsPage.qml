@@ -1690,6 +1690,20 @@ Item {
                         icon: Fluent.Enums.iconPath + "AppsList.svg"
                         checked: control._get("checkToolUpdatesOnStartup", false)
                     }
+
+                    // ---- 应用本体「检查更新」（上游 AboutSection.tsx:283-293 按钮的
+                    // 对应物；上游在关于段，本端设置页无独立关于段，放更新组）。
+                    // 上游按 canSelfUpdate 分流 check_update/download_update，本端
+                    // 有意简化：只发事件请求壳级 AutoUpdater.check()（检查→有新版
+                    // 弹确认框→下载受上方「自动下载更新」开关门控）。全部反馈
+                    // （检查中环/已最新/失败 toast）由壳级门面 presenter 负责
+                    // （notifyWhenUpToDate 按上游 :211 开启）；宿主未 enable
+                    // updater（便携版/smoke）时事件无人消费、静默，与上游便携版
+                    // 降级同向。i18n 键 settings.checkForUpdates 上游已全量带。
+                    Components.AppButton {
+                        text: Theme.I18n.tr("settings.checkForUpdates", "检查更新")
+                        onClicked: Theme.AppEvents.emit("app-update-check-requested", null)
+                    }
                 }
 
                 // ======== 路由 ========

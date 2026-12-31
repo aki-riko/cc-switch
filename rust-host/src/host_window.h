@@ -61,3 +61,20 @@ bool host_window_resize(int width, int height);
 /// 读主窗当前尺寸。窗口不存在或尺寸不可用时返回 0（调用方以 0 为哨兵）。
 int host_window_width();
 int host_window_height();
+
+// ---- 主窗口几何持久化（2026-12-31）----
+// prism 0.11.1 无 save/restore geometry API（rust-host/README「未决问题」），
+// 宿主用 QWindow::setGeometry/geometry 自补一对。尺寸非正一律视为不可用；
+// 坐标允许负值（副屏在主屏左侧时 Qt 报负坐标）。
+
+/// 把主窗设为指定几何。窗口不存在或宽高非法返回 false。
+bool host_window_restore_geometry(int x, int y, int width, int height);
+
+/// 读主窗当前几何四分量（x/y/width/height）。与 host_window_width/height 的
+/// 口径差别：**不要求窗口可见**——保存发生在 Qt 事件循环退出后，本项目
+/// 关窗=hide 到托盘，主窗此刻通常已不可见，按可见性过滤会恒取不到。
+/// 取不到可用窗口返回 0。
+int host_window_geometry_x();
+int host_window_geometry_y();
+int host_window_geometry_width();
+int host_window_geometry_height();

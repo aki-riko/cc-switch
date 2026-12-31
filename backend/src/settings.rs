@@ -521,6 +521,19 @@ pub struct UsageDisplaySettings {
 /// 由 `tray::tests::languages_match_shared_fixture` 生成的 `tests/config/languages.json` 比对。
 pub(crate) const LANGUAGES: &[&str] = &["zh", "zh-TW", "en", "de", "ja", "ko", "ru", "tr"];
 
+/// 主窗口几何（x/y/width/height）。PrismQML 0.11.1 无窗口几何持久化 API
+/// （rust-host/README「未决问题」），由宿主在退出时写、启动时读，故只经宿主
+/// 的 get/save_settings 命令往返，不进任何前端全量保存载荷
+/// （merge_settings_for_save 无条件保留现值，防旧缓存回写清零）。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
 /// 应用设置结构
 ///
 /// 存储设备级别设置，保存在本地 `~/.cc-switch/settings.json`，不随数据库同步。
@@ -529,6 +542,9 @@ pub(crate) const LANGUAGES: &[&str] = &["zh", "zh-TW", "en", "de", "ja", "ko", "
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     // ===== 设备级 UI 设置 =====
+    /// 主窗口几何；None＝从未保存过（按 QML 默认 1200x800 开窗）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_geometry: Option<WindowGeometry>,
     #[serde(default = "default_show_in_tray")]
     pub show_in_tray: bool,
     #[serde(default = "default_minimize_to_tray_on_close")]
@@ -859,6 +875,7 @@ fn default_session_content_search_enabled() -> bool {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            window_geometry: None,
             show_in_tray: true,
             minimize_to_tray_on_close: true,
             use_app_window_controls: false,
@@ -1300,6 +1317,25 @@ pub fn update_settings(mut new_settings: AppSettings) -> Result<(), AppError> {
     save_settings_file(&new_settings)?;
     *guard = new_settings;
     Ok(())
+}
+
+/// 宿主退出时落盘主窗口几何（见 `WindowGeometry` 文档）。读-改-写走
+/// [`mutate_settings`] 同一把写锁，避免与设置页全量保存竞态；不校验、不
+/// normalize（x/y 允许负值——多屏副屏在主屏左侧时 Qt 给负坐标）。
+pub fn save_window_geometry(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), AppError> {
+    mutate_settings(|settings| {
+        settings.window_geometry = Some(WindowGeometry {
+            x,
+            y,
+            width,
+            height,
+        });
+    })
 }
 
 fn mutate_settings<F>(mutator: F) -> Result<(), AppError>

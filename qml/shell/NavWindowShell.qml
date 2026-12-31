@@ -89,6 +89,50 @@ QtObject {
     property var _visibleApps: ({})
     property var _offVisibleApps: null
 
+    // ==================== 自动更新门面（2027-01-01，完整下载链） ====================
+    // 宿主 enable_auto_update 注入 context property `appUpdater`（main.rs），
+    // 这里把 PrismQML 内建门面 AutoUpdater（UpdateDialog + Toast + 下载编排）
+    // 挂进窗口树——**必须在窗口建好后**：它的 toast 走 NotificationManager
+    // （parent 经 Window.window 找窗口）、确认弹窗 OverlayDialogCore 首开重父
+    // 到 contentItem，都依赖窗口存在；而 QtObject 根（本壳/App 根）不在窗口树。
+    // 门面内部走库 Translator（auto 跟随系统语言，词典为 PrismQML 自带
+    // i18n/*.json），与应用 Theme.I18n 词典是两套，属库自带文案、不并入我们
+    // 的 8 语言维护（check-i18n 范围不变）。
+    property var _autoUpdater: null
+    property var _offUpdateCheck: null
+
+    function _mountAutoUpdater(win) {
+        // 宿主未 enable（smoke 模式、无 appUpdater）⇒ 不挂门面：检查更新按钮
+        // 在自动化环境本就点不到，挂个 updater=null 的浮空 Item 没有语义。
+        if (!win || !win.contentItem) return
+        if (typeof appUpdater === "undefined" || !appUpdater) return
+        var au = shell._autoUpdaterComp.createObject(win.contentItem)
+        if (!au) return
+        shell._autoUpdater = au
+        // 自动下载开关＝settings.autoUpdateEnabled（上游 UpdateContext 同语义：
+        // 确认后自动下载受开关门控）。异步读一次即可：autoDownload 真正被读是
+        // 用户在 UpdateDialog 点「下载并安装」时，远晚于启动期的本次回读。
+        Api.invoke("get_settings").then(function (settings) {
+            au.autoDownload = !!(settings && settings.autoUpdateEnabled)
+        }).catch(function () { /* 读不到设置按门面默认 true 兜底 */ })
+        // 启动静默检查（上游 checkSilently 语义：无检查中/已最新 toast，有新版
+        // 才弹确认框）。
+        au.checkSilently()
+    }
+
+    readonly property Component _autoUpdaterComp: Component {
+        Fluent.AutoUpdater {
+            // context property（main.rs enable_auto_update 注入；C++ App.cpp:168
+            // setContextProperty("appUpdater")）。
+            updater: typeof appUpdater !== "undefined" ? appUpdater : null
+            // 上游 AboutSection.tsx:211 手动检查即使「已是最新」也 toast ⇒ true
+            // （门面上默认 false，需显式开）。silentArgs 用默认 Inno 静默参数
+            // （/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-），与本项目
+            // installer 的 Inno Setup 匹配。
+            notifyWhenUpToDate: true
+        }
+    }
+
     function _applyVisibleApps(map) {
         var next = {}
         for (var i = 0; i < shell.apps.length; ++i) {
@@ -724,6 +768,13 @@ QtObject {
         _offVisibleApps = Theme.AppEvents.on("visible-apps-changed", function (map) {
             shell._applyVisibleApps(map)
         })
+        _offUpdateCheck = Theme.AppEvents.on("app-update-check-requested", function () {
+            // 设置页「检查更新」按钮（上游 AboutSection.tsx:209 checkUpdate 的对应物）。
+            // 未挂载（smoke/宿主未 enable 的降级态）时静默——toast 由门面负责，
+            // 这里没有门面就没有可报之事，与 _loadVisibleApps 的静默兜底同风格。
+            if (shell._autoUpdater) shell._autoUpdater.check()
+        })
+        shell._mountAutoUpdater(w)
         shell._loadVisibleApps()
     }
 }

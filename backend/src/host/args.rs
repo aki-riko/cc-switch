@@ -81,6 +81,16 @@ pub struct SaveSettingsArgs {
     pub settings: crate::settings::AppSettings,
 }
 
+/// `{ x, y, width, height }`（本项目自有，非上游 Tauri 命令）。宿主窗口装配后
+/// 恢复几何前读取（参数忽略）、Qt 循环退出后写入。
+#[derive(Debug, Deserialize)]
+pub struct SaveWindowGeometryArgs {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
 // ============================================================================
 // Phase 3B：MCP / Prompts / Usage（键名逐条对照上游 api 原文）
 // ============================================================================

@@ -63,6 +63,9 @@ pub(crate) fn merge_settings_for_save(
     incoming.proxy_client_host = existing.proxy_client_host.clone();
     // 轻量模式状态只由进入 / 退出轻量模式时写，前端缓存里的值总是旧的。
     incoming.lightweight_mode = existing.lightweight_mode;
+    // 主窗口几何只由宿主的 save_window_geometry 写（宿主 C++ 侧在窗口关闭时
+    // 采集、Rust 侧退出时落盘），前端缓存里的值总是旧的，透传会把刚存的清零。
+    incoming.window_geometry = existing.window_geometry;
     incoming
 }
 

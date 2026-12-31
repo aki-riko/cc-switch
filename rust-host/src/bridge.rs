@@ -43,6 +43,14 @@ pub mod bridge_ffi {
         fn host_window_width() -> i32;
         fn host_window_height() -> i32;
 
+        /// 主窗口几何持久化（实现在 src/host_window.cpp；prism 0.11.1 无
+        /// save/restore geometry API，宿主自补，口径注释见 host_window.h）。
+        fn host_window_restore_geometry(x: i32, y: i32, width: i32, height: i32) -> bool;
+        fn host_window_geometry_x() -> i32;
+        fn host_window_geometry_y() -> i32;
+        fn host_window_geometry_width() -> i32;
+        fn host_window_geometry_height() -> i32;
+
         /// DeferredDelete 冲刷（实现在 src/host_window.cpp；为什么非自检构建必须
         /// 自带一份，见 host_window.h 该函数的注释）。
         fn host_flush_deferred_delete();
@@ -87,6 +95,11 @@ pub use bridge_ffi::bridge_backend_new;
 pub use bridge_ffi::host_main_window_hwnd;
 // --snap 模式的抓图与尺寸接口（实现在 src/host_window.cpp）。
 pub use bridge_ffi::{host_window_grab_save, host_window_height, host_window_resize, host_window_width};
+// 主窗口几何持久化（同文件实现）。
+pub use bridge_ffi::{
+    host_window_geometry_height, host_window_geometry_width, host_window_geometry_x,
+    host_window_geometry_y, host_window_restore_geometry,
+};
 // DeferredDelete 冲刷（--leak-ab-ctrl C 组用；同文件实现）。
 pub use bridge_ffi::host_flush_deferred_delete;
 

@@ -131,6 +131,76 @@ int host_window_height() {
     return window ? window->height() : 0;
 }
 
+namespace {
+
+/// 几何持久化专用选窗（2026-12-31）：与 primaryWindow() 同为「面积最大者」
+/// 口径，但**不要求可见**。两头都要它：
+///   · 恢复侧在 control.activate() 之前调用，窗口尚未 show，按可见性过滤会
+///     恒取不到；
+///   · 保存侧在 Qt 事件循环退出后调用，本项目关窗=hide 到托盘，主窗此刻
+///     通常已不可见。
+/// 安全性：两个时点进程内都不存在托盘面板小窗（托盘在 activate 之后才建，
+/// 面板只在被请求时加载），不会误选。
+QWindow *primaryWindowIgnoringVisibility() {
+    if (!QGuiApplication::instance()) {
+        return nullptr;
+    }
+    QWindow *first = nullptr;
+    QWindow *largest = nullptr;
+    qint64 largestArea = 0;
+    const QWindowList windows = QGuiApplication::allWindows();
+    for (QWindow *window : windows) {
+        if (!window) {
+            continue;
+        }
+        if (first == nullptr) {
+            first = window;
+        }
+        const qint64 area = static_cast<qint64>(window->width()) * window->height();
+        if (area > largestArea) {
+            largestArea = area;
+            largest = window;
+        }
+    }
+    return largest ? largest : first;
+}
+
+} // namespace
+
+bool host_window_restore_geometry(int x, int y, int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    QWindow *window = primaryWindowIgnoringVisibility();
+    if (!window) {
+        return false;
+    }
+    // 与 host_window_resize 同款：setGeometry 是向窗口系统「请求」，WM/最小
+    // 尺寸约束可能不完全照办，调用方不据返回值保证落位。
+    window->setGeometry(x, y, width, height);
+    return true;
+}
+
+int host_window_geometry_x() {
+    QWindow *window = primaryWindowIgnoringVisibility();
+    return window ? window->geometry().x() : 0;
+}
+
+int host_window_geometry_y() {
+    QWindow *window = primaryWindowIgnoringVisibility();
+    return window ? window->geometry().y() : 0;
+}
+
+int host_window_geometry_width() {
+    QWindow *window = primaryWindowIgnoringVisibility();
+    return window ? window->geometry().width() : 0;
+}
+
+int host_window_geometry_height() {
+    QWindow *window = primaryWindowIgnoringVisibility();
+    return window ? window->geometry().height() : 0;
+}
+
 // DeferredDelete 冲刷（--leak-ab-ctrl C 组用，声明见 host_window.h）。
 // 等价实现即 prism 自检门控那条入口的函数体本体
 // （prism-host/src/shim_rootqml.cpp:122-124），一字不改地搬过来：非自检构建下

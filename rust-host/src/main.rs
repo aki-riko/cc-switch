@@ -2231,7 +2231,25 @@ fn session_search_step(app: &mut App, root: &prismqml::QmlObject) -> Vec<String>
 fn route_drive(app: &mut prismqml::App, root: &prismqml::QmlObject) -> i32 {
     let log = qml_error_log();
     // 先让根对象子树（窗口/壳/首批页）完成实例化再开始计时基线。
+    // 2026-12-31：固定 600ms 改「就绪轮询」（同 --snap 模式 3151 段先例）。
+    // 根因：`window.stackedWidget = item.stackAlias` 在库内
+    // WindowsLeftNavigation.qml:112 的委托里才绑定，冷启动（SMB 读 QML +
+    // 首次编译壳）下 600ms 不够 ⇒ 首屏 mcp 导航时 layoutDiagnostics 报
+    // stack=NULL 判失败（2026-12-31 接手轮实测：低 CPU 负载下 7 跑 5 负，
+    // 排除负载因素；snap 模式当年同款首屏问题即用轮询治的）。
+    // 判据＝stack=OK；geo_payload 自带 invoke(layoutDiagnostics)+200ms，
+    // 轮询上限 5s 与 snap 一致；到点仍不就绪不报错——交给逐页判据如实报。
     wait_ms(app, 600);
+    let shell_ready_deadline = std::time::Instant::now() + std::time::Duration::from_millis(5000);
+    loop {
+        let ready = geo_payload(app, root)
+            .ok()
+            .and_then(|raw| geo_field(&raw, "stack")) == Some("OK".to_owned());
+        if ready || std::time::Instant::now() >= shell_ready_deadline {
+            break;
+        }
+        wait_ms(app, 150);
+    }
     // QML→backend 命令计数的全轮基线（no-backend-calls 判据用，见下方循环内）。
     let bridge_call_total_baseline = host::backend_call_count();
     // key → 该页新增失败的聚合表（label → (count, first_raw)）。
@@ -4705,6 +4723,49 @@ fn main() {
     }
     println!("BRIDGE_REGISTERED name=backend");
 
+    // 交互模式判定（窗口几何恢复/保存与自动更新共用）：smoke/route/tray 三
+    // 模式各有固定窗口预期或不看几何，且自动化不该把交互窗改成上次尺寸、
+    // 也不该每次冒烟都真发一次 GitHub 更新检查。
+    let interactive_mode =
+        !smoke_mode && !route_smoke_requested && !tray_smoke_requested;
+
+    // 自动更新（2027-01-01，仅交互模式）：PrismQML 内建 AutoUpdater 框架——
+    // 宿主只 enable，注入 appUpdater context property，QML 侧 AutoUpdater
+    // 门面（NavWindowShell）消费全部信号。引擎在 App::new 就创建
+    // （vendor/cpp/src/App.cpp:100），注入必须先于 load_root：壳内
+    // `autoUpdater.updater: appUpdater` 绑定在根完成（窗口创建）时求值，
+    // 晚注入只会拿到 null。Rust 句柄随即丢弃：C++ 对象归 App 的 unique_ptr
+    // （App.h:124），Rust 侧 Updater 无自定义 Drop，丢弃不销毁。
+    // 发布源约定（docs/RELEASE_NOTES 更新通道节同步）：fork
+    // `aki-riko/cc-switch` 的 Release，安装包资产名含 "prismqml-setup"
+    // （rust-host/installer/*.iss 的 OutputBaseFilename）；两键可用同名环境
+    // 变量覆盖指向别的发布源。API base 走 prism 内建约定
+    // PRISMQML_UPDATER_API_BASE_URL（Updater.h:22，默认 api.github.com），
+    // 宿主不再自造 env 名。版本比较两端同用 parseVersion（去 v 前缀），
+    // 本地报 env!("CARGO_PKG_VERSION")，release tag 用 v<同版本> 即对上。
+    // SHA-256 摘要强校验保持默认（发版上传资产须带 digest，见发布流程）。
+    if interactive_mode {
+        let repo = std::env::var("CC_SWITCH_UPDATE_REPO")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "aki-riko/cc-switch".to_owned());
+        let asset = std::env::var("CC_SWITCH_UPDATE_ASSET")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "prismqml-setup".to_owned());
+        match app.enable_auto_update(&repo, env!("CARGO_PKG_VERSION"), &asset) {
+            Some(updater) => {
+                let api = updater.api_base_url();
+                drop(updater);
+                println!(
+                    "AUTO_UPDATE_ENABLED repo={repo} version={} asset={asset} api={api}",
+                    env!("CARGO_PKG_VERSION")
+                );
+            }
+            None => eprintln!("AUTO_UPDATE_ENABLE_FAIL repo={repo}（注入时引擎缺失）"),
+        }
+    }
+
     // 加载根文档。load_root 返回不透明句柄；window_control 每次调用都重新
     // 遍历 QObject 子树定位 QQuickWindow，取句柄时窗口尚未创建也可以
     // （prism-host README「应用自有根 QML」）。
@@ -4726,6 +4787,17 @@ fn main() {
         );
     }
     let mut control = app.window_control(&root);
+    // 主窗口几何恢复（2026-12-31，仅交互模式）：prism 0.11.1 无 save/restore
+    // geometry API（rust-host/README「未决问题」），宿主自补。读上次落盘的
+    // windowGeometry 并 setGeometry，必须在 activate（首次 show）之前，避免
+    // 默认尺寸闪现。smoke/route/tray 三模式不 restore（interactive_mode 的
+    // 理由见上），且 restore 走真实 settings 会把自动化窗改成上次交互尺寸。
+    if interactive_mode {
+        match restore_window_geometry() {
+            Some(geo) => println!("WINDOW_GEOMETRY_RESTORED {geo}"),
+            None => println!("WINDOW_GEOMETRY_RESTORED none"),
+        }
+    }
     control.activate();
     println!("WINDOW_ACTIVATED");
 
@@ -4861,10 +4933,33 @@ fn main() {
         }
     }
 
+    // 仅测试探针（CC_SWITCH_GEOMETRY_QUIT_MS）：交互模式默认停在 exec() 不自行
+    // 退出，无头验证窗口几何持久化时需结束事件循环以触发下面的退出保存。后台
+    // 线程 sleep 后 prismqml::quit()——与 restart_app 同款跨线程 quit（已验证能
+    // 结束 GUI 事件循环），sleep 保证触发时 exec 已在运行；不主线程 sleep（红线 25）。
+    if interactive_mode {
+        if let Some(ms) = std::env::var("CC_SWITCH_GEOMETRY_QUIT_MS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+        {
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                prismqml::quit();
+            });
+        }
+    }
+
     // 进入 Qt 事件循环。冒烟路径由 smoke.qml 在收到 response 后收尾
     // （quitSmoke → prismqml::quit）；非冒烟路径由外壳自身关闭窗口结束循环，
     // 或由托盘菜单「退出」（handle_panel_request("quit") → prismqml::quit）。
     let exec_code = app.exec();
+
+    // 交互模式退出时把主窗几何写回 settings：必须在 drop(app) 之前——窗口
+    // 对象随 App 析构消失，之后再取就是 0。smoke/route/tray 模式不保存，
+    // 与 restore 同一判据，避免自动化跑把固定窗口尺寸写进用户配置。
+    if interactive_mode {
+        save_window_geometry_to_settings();
+    }
 
     // 先析构 App（QApplication/引擎/窗口）再退出（examples/gallery.rs 顺序）。
     drop(app);
@@ -4874,6 +4969,63 @@ fn main() {
     } else {
         println!("EXEC_EXIT_CODE={exec_code}");
         std::process::exit(exec_code);
+    }
+}
+
+/// 主窗口几何恢复（2026-12-31，见 main 内调用点注释）。经 dispatch_on_worker
+/// 读自有命令 get_window_geometry（宿主 runtime 已在 main 里 enter，同
+/// route_drive 内 preset-save-settings 的用法），返回可直接拼日志的描述串。
+fn restore_window_geometry() -> Option<String> {
+    let value = match host::dispatch_on_worker("get_window_geometry", "{}") {
+        Ok(json) => serde_json::from_str::<serde_json::Value>(&json)
+            .unwrap_or_else(|_| serde_json::Value::Null),
+        Err(error) => {
+            eprintln!("WINDOW_GEOMETRY_RESTORE_FAIL get_window_geometry: {error}");
+            return None;
+        }
+    };
+    if value.is_null() {
+        return None;
+    }
+    let read = |key: &str| value.get(key).and_then(serde_json::Value::as_i64);
+    let (Some(x), Some(y), Some(width), Some(height)) =
+        (read("x"), read("y"), read("width"), read("height"))
+    else {
+        eprintln!("WINDOW_GEOMETRY_RESTORE_FAIL 字段不全: {value}");
+        return None;
+    };
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    if host::host_window_restore_geometry(x as i32, y as i32, width as i32, height as i32) {
+        Some(format!("{width}x{height}+{x}+{y}"))
+    } else {
+        None
+    }
+}
+
+/// Qt 事件循环退出后把主窗几何写回 settings（仅交互模式调用）。dispatch 失败
+/// 只打日志不 panic：退出路径上崩一次比丢一次几何严重得多，最坏后果就是
+/// 下次启动回默认尺寸。
+fn save_window_geometry_to_settings() {
+    let width = host::host_window_geometry_width();
+    let height = host::host_window_geometry_height();
+    if width <= 0 || height <= 0 {
+        println!("WINDOW_GEOMETRY_SAVED skip（取不到窗口几何）");
+        return;
+    }
+    let args = serde_json::json!({
+        "x": host::host_window_geometry_x(),
+        "y": host::host_window_geometry_y(),
+        "width": width,
+        "height": height,
+    });
+    match host::dispatch_on_worker("save_window_geometry", &args.to_string()) {
+        Ok(_) => println!(
+            "WINDOW_GEOMETRY_SAVED {}x{}+{}+{}",
+            args["width"], args["height"], args["x"], args["y"]
+        ),
+        Err(error) => eprintln!("WINDOW_GEOMETRY_SAVE_FAIL {error}"),
     }
 }
 
