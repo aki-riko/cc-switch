@@ -4725,9 +4725,20 @@ fn main() {
 
     // 交互模式判定（窗口几何恢复/保存与自动更新共用）：smoke/route/tray 三
     // 模式各有固定窗口预期或不看几何，且自动化不该把交互窗改成上次尺寸、
-    // 也不该每次冒烟都真发一次 GitHub 更新检查。
-    let interactive_mode =
-        !smoke_mode && !route_smoke_requested && !tray_smoke_requested;
+    // 也不该每次冒烟都真发一次 GitHub 更新检查。snap/snap-seq/usage-shots/
+    // leak-ab/probe-lazy/timer-probe 六个探针同样不是人手会话（截图与采样
+    // 序列有固定预期），一并排除——否则 fork 一旦有 Release，探针启动会真
+    // 发检查请求、UpdateDialog 还可能盖住截图帧。
+    let automation_mode = smoke_mode
+        || route_smoke_requested
+        || tray_smoke_requested
+        || snap_dir.is_some()
+        || snap_seq_dir.is_some()
+        || usage_shots_dir.is_some()
+        || leak_ab_group.is_some()
+        || probe_lazy_label.is_some()
+        || timer_probe_requested;
+    let interactive_mode = !automation_mode;
 
     // 自动更新（2027-01-01，仅交互模式）：PrismQML 内建 AutoUpdater 框架——
     // 宿主只 enable，注入 appUpdater context property，QML 侧 AutoUpdater
@@ -4935,14 +4946,20 @@ fn main() {
 
     // 仅测试探针（CC_SWITCH_GEOMETRY_QUIT_MS）：交互模式默认停在 exec() 不自行
     // 退出，无头验证窗口几何持久化时需结束事件循环以触发下面的退出保存。后台
-    // 线程 sleep 后 prismqml::quit()——与 restart_app 同款跨线程 quit（已验证能
-    // 结束 GUI 事件循环），sleep 保证触发时 exec 已在运行；不主线程 sleep（红线 25）。
+    // 线程等 exec_started 置位后再 sleep 并 prismqml::quit()——与 restart_app
+    // 同款跨线程 quit（已验证能结束 GUI 事件循环）；标志消除小 ms 值下
+    // 「quit 早于 exec 进入」的竞态；不主线程 sleep（红线 25）。
+    let exec_started = Arc::new(std::sync::atomic::AtomicBool::new(false));
     if interactive_mode {
         if let Some(ms) = std::env::var("CC_SWITCH_GEOMETRY_QUIT_MS")
             .ok()
             .and_then(|value| value.parse::<u64>().ok())
         {
+            let started = Arc::clone(&exec_started);
             std::thread::spawn(move || {
+                while !started.load(std::sync::atomic::Ordering::Acquire) {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
                 std::thread::sleep(std::time::Duration::from_millis(ms));
                 prismqml::quit();
             });
@@ -4952,6 +4969,7 @@ fn main() {
     // 进入 Qt 事件循环。冒烟路径由 smoke.qml 在收到 response 后收尾
     // （quitSmoke → prismqml::quit）；非冒烟路径由外壳自身关闭窗口结束循环，
     // 或由托盘菜单「退出」（handle_panel_request("quit") → prismqml::quit）。
+    exec_started.store(true, std::sync::atomic::Ordering::Release);
     let exec_code = app.exec();
 
     // 交互模式退出时把主窗几何写回 settings：必须在 drop(app) 之前——窗口
@@ -5006,7 +5024,9 @@ fn restore_window_geometry() -> Option<String> {
 
 /// Qt 事件循环退出后把主窗几何写回 settings（仅交互模式调用）。dispatch 失败
 /// 只打日志不 panic：退出路径上崩一次比丢一次几何严重得多，最坏后果就是
-/// 下次启动回默认尺寸。
+/// 下次启动回默认尺寸。落盘走 mutate_settings 单次持写锁（原子）；与设置页
+/// 全量保存之间的窗口（对方取快照→我们落盘→对方提交旧快照覆盖）保留，
+/// 概率极低且后果同上，不为此加锁序。
 fn save_window_geometry_to_settings() {
     let width = host::host_window_geometry_width();
     let height = host::host_window_geometry_height();

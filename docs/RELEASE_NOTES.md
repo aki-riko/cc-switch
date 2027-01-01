@@ -87,7 +87,11 @@ QML 根需 run.cmd 显式给（三级回退逻辑见 rust-host/src/main.rs）。
    端到端演练**（fork 尚未发布过 Release，`releases/latest` 现返回 404 ⇒
    启动检查按 checkFailed 静默）；便携版（exe 旁有 portable.ini）上游语义
    不支持自装。installer 有、签名无；`download_app_update` 等兄弟命令
-   （Tauri 时代通道）不在本框架链路上，维持未接。
+   （Tauri 时代通道）不在本框架链路上，维持未接。开关语义有意差异：设置页
+   「自动下载更新」仍随设置保存，但本端确认框始终弹出且确认即下载（门面
+   `autoDownload` 恒真）——上游该开关门控的是后台免确认下载（UpdateContext.tsx
+   :183-203），依赖本框架没有的后台路径，故不接线（接上则确认按钮成死路：
+   库侧 autoDownload=false 时只发 `downloadRequested` 信号、无人消费）。
 8. **111 条已注册命令无 UI**（§1 所列七类边界）——功能不在本版界面，不是缺陷登记遗漏。
 9. **上游 PrismQML 库层告警残留**：`ComboBoxCore.qml:145/:177` TypeError 告警（已知，
    不越界改库；验收脚本按行豁免）。

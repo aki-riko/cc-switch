@@ -109,14 +109,14 @@ QtObject {
         var au = shell._autoUpdaterComp.createObject(win.contentItem)
         if (!au) return
         shell._autoUpdater = au
-        // 自动下载开关＝settings.autoUpdateEnabled（上游 UpdateContext 同语义：
-        // 确认后自动下载受开关门控）。异步读一次即可：autoDownload 真正被读是
-        // 用户在 UpdateDialog 点「下载并安装」时，远晚于启动期的本次回读。
-        Api.invoke("get_settings").then(function (settings) {
-            au.autoDownload = !!(settings && settings.autoUpdateEnabled)
-        }).catch(function () { /* 读不到设置按门面默认 true 兜底 */ })
-        // 启动静默检查（上游 checkSilently 语义：无检查中/已最新 toast，有新版
-        // 才弹确认框）。
+        // autoDownload 保持库默认 true（确认框点「下载并安装」即下载）。不接
+        // settings.autoUpdateEnabled：库侧 autoDownload=false 时确认只发
+        // downloadRequested 信号不下载（AutoUpdaterUpdateDialog.qml:28-38），
+        // 本应用不订阅该信号＝按钮死路；而开关的上游语义（Tauri 后台自动下载，
+        // UpdateContext.tsx:183-203）依赖 PrismQML 门面没有的后台路径——
+        // checkSilently 发现新版同样弹确认框（AutoUpdaterSignalConnections
+        // .qml:23-29），无"免确认自动下"分支。开关仍随设置保存，行为差异
+        // 记录在 RELEASE_NOTES §5-7。
         au.checkSilently()
     }
 

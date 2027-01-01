@@ -1,8 +1,9 @@
 ﻿; cc-switch-prismqml 的 Inno Setup 6 安装脚本。
 ; 用法与产物说明见同目录 README.md；先跑 rust-host/package.ps1 生成 dist 发布目录，再用 ISCC 编译本文件。
 ;
-; 版本号：与 rust-host/package.ps1 的 -Version 默认值（v0.1.0）保持同步，改动时两边一起改（这里不带前导 v）。
-; 可用 ISCC 命令行 /DAppVersion=x.y.z 覆盖。
+; 版本号三处同步（详见同目录 README「前置」节）：package.ps1 -Version（带 v）、
+; 这里的 #define AppVersion（不带 v）、以及下方默认 SourceDir 目录名里的 -v<版本>。
+; 可用 ISCC 命令行 /DAppVersion=x.y.z 覆盖（目录名不会跟着变，见 README）。
 #ifndef AppVersion
   #define AppVersion "0.1.0"
 #endif

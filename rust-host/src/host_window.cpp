@@ -18,6 +18,8 @@
 #include <QGuiApplication>
 #include <QList>
 #include <QObject>
+#include <QRect>
+#include <QScreen>
 #include <QVariant>
 #include <QWindow>
 #include <QImage>
@@ -174,6 +176,27 @@ bool host_window_restore_geometry(int x, int y, int width, int height) {
     QWindow *window = primaryWindowIgnoringVisibility();
     if (!window) {
         return false;
+    }
+    // 屏幕校验（拔屏兜底）：上次窗位所在显示器可能已断开。目标矩形与所有
+    // 可见屏的交集面积为零 ⇒ 夹回主屏左上角按原尺寸放；有交集则原样恢复
+    // （正常多屏行为不变）。屏幕列表在 restore 时已就绪（QGuiApplication
+    // 已建，与 host_window_resize 同时机）。
+    const QList<QScreen *> screens = QGuiApplication::screens();
+    bool hasIntersection = false;
+    for (QScreen *screen : screens) {
+        if (!screen) {
+            continue;
+        }
+        const QRect avail = screen->geometry();
+        if (QRect(x, y, width, height).intersects(avail)) {
+            hasIntersection = true;
+            break;
+        }
+    }
+    if (!hasIntersection && !screens.isEmpty()) {
+        const QRect primary = screens.first()->geometry();
+        x = primary.left();
+        y = primary.top();
     }
     // 与 host_window_resize 同款：setGeometry 是向窗口系统「请求」，WM/最小
     // 尺寸约束可能不完全照办，调用方不据返回值保证落位。

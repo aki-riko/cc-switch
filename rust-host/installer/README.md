@@ -8,7 +8,10 @@
 - Inno Setup 6（`ISCC.exe`，默认在 `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe`）。
   没有时：`winget install JRSoftware.InnoSetup --accept-package-agreements --accept-source-agreements`
 - 先用 `rust-host/package.ps1` 打出 `dist/cc-switch-prismqml-v0.1.0/` 发布目录。
-  版本号两处同步：`package.ps1 -Version`（带 `v`）与 iss 里的 `#define AppVersion`（不带 `v`）。
+  版本号三处同步：`package.ps1 -Version`（带 `v`）、iss 的 `#define AppVersion`
+  （不带 `v`）、以及 iss 默认 `SourceDir` 里的目录名 `-v0.1.0`。用 `/DAppVersion=`
+  覆盖版本时**目录名不会跟着变**：目录还在旧版本名就打进旧内容的包，不在则被
+  `#error` 拦下；升版本时记得同时改这三处（或显式传 `/DSourceDir=`）。
 
 ## 打安装包
 

@@ -131,6 +131,10 @@ Fluent.DialogBoxCore {
         for (var i = 0; i < root._specFields.length; ++i) {
             var item = fieldsRepeater.itemAt(i);
             if (!item) continue;
+            // 聚焦中的字段正被用户编辑：JSON 侧回刷（异步回包）跳过它，
+            // 否则半截输入会被后端旧值顶掉；失焦时 onEditingFinished 已把
+            // 现值写进草稿，下次回刷自然对齐。
+            if (item.focused) continue;
             var v = root._draftValue(root._specFields[i].key);
             if (item.text !== v) item.text = v;
         }
